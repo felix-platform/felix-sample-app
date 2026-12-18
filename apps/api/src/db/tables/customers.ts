@@ -6,7 +6,6 @@ import { db } from "../../../felix.config.ts";
 import { users } from "./users.ts";
 
 const permissions = definePermissions({
-  table: "customers",
   rules: ({ sql, user }) => ({
     scope: {
       name: "own_customers",

@@ -13,7 +13,6 @@ import { db } from "../../../felix.config.ts";
 import { customers } from "./customers.ts";
 
 const permissions = definePermissions({
-  table: "invoices",
   rules({ sql, user }) {
     const pending = sql`${invoices.approvedAt} is null and ${invoices.approvedBy} is null`;
     return {
