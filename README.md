@@ -113,7 +113,7 @@ npm run seed
 | コマンド | 処理 |
 | --- | --- |
 | `npm run seed:masters` | [masters.ts](apps/api/src/db/seeds/masters.ts) が不足しているロールだけを補います。 |
-| `npm run seed` | [index.ts](apps/api/src/db/seeds/index.ts) がロールを補い、顧客が 0 件の場合にデモ顧客と請求書を投入します。 |
+| `npm run seed` | [index.ts](apps/api/src/db/seeds/index.ts) が [masters.ts](apps/api/src/db/seeds/masters.ts) と [demo.ts](apps/api/src/db/seeds/demo.ts) を順に実行します。顧客が 0 件の場合だけデモデータを投入します。 |
 
 ### 旧版からの移行
 
