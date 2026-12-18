@@ -19,7 +19,7 @@ const permissions = definePermissions({
     return {
       scope: {
         name: "own_invoices",
-        using: sql`exists (select 1 from ${customers} c where c.id = ${record.customerId})`,
+        using: sql`exists (select 1 from ${customers} where ${customers.id} = ${record.customerId})`,
       },
       insert: { name: "pending_insert", withCheck: pending },
       update: {
