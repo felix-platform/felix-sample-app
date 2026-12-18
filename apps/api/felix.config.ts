@@ -7,7 +7,7 @@ export default defineConfig({
   name: "crm",
   db: {
     dialect: "postgresql",
-    schema: ["./felix.config.ts", "./src/db/tables/*.ts"],
+    schema: ["./felix.config.ts", "./src/db/schema/*.ts"],
     out: "./migrations",
     dbCredentials: { url: process.env.DATABASE_URL! },
   },
@@ -15,7 +15,7 @@ export default defineConfig({
     provider: "oidc",
     userProfile: {
       table: "users",
-      identity: { iss: "issuer", sub: "subject" },
+      usernameField: "email",
       active: "active",
       role: { via: "roleId", field: "roles.code" },
     },

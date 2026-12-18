@@ -7,11 +7,12 @@
     "worker": "felix worker",
     "generate": "felix generate",
     "migrate": "felix migrate",
-    "seed": "node --env-file=../../.env src/db/scripts/seed.ts",
+    "seed": "node --env-file-if-exists=../../.env src/db/seeds/index.ts",
+    "seed:masters": "npm run seed -- --masters-only",
     "codegen": "felix codegen"
   },
   "dependencies": {
-    "@felix/sdk": "https://github.com/felix-platform/felix/releases/download/v0.27.0/felix-sdk-0.27.0.tgz",
+    "@felix/sdk": "https://github.com/felix-platform/felix/releases/download/v0.28.0/felix-sdk-0.28.0.tgz",
     "@fontsource/noto-sans-jp": "^5.3.2",
     "drizzle-orm": "^0.45.4",
     "nodemailer": "^10.6.7",

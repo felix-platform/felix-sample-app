@@ -1,4 +1,4 @@
-import { text, boolean, unique, uuid } from "drizzle-orm/pg-core";
+import { text, boolean, check, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 import { db } from "../../../felix.config.ts";
@@ -10,13 +10,17 @@ export const users = db.table(
     id: text()
       .primaryKey()
       .default(sql`gen_random_uuid()::text`),
-    issuer: text().notNull(),
-    subject: text().notNull(),
+    email: text().notNull().unique(),
     name: text().notNull(),
     roleId: uuid("role_id")
       .notNull()
       .references(() => roles.id),
     active: boolean().notNull().default(true),
   },
-  (t) => [unique().on(t.issuer, t.subject)],
+  (t) => [
+    check(
+      "users_email_canonical",
+      sql`${t.email} = lower(btrim(${t.email})) and ${t.email} <> ''`,
+    ),
+  ],
 );

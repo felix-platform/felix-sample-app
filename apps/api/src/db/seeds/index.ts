@@ -1,16 +1,21 @@
 import config from "../../../felix.config.ts";
-import { resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { customers } from "../tables/customers.ts";
-import { invoices } from "../tables/invoices.ts";
+import { customers } from "../schema/customers.ts";
+import { invoices } from "../schema/invoices.ts";
+import { roles } from "../schema/roles.ts";
+import { users } from "../schema/users.ts";
+import { seedMasters } from "./masters.ts";
 
-const { users, roles, profile } = await config.authTables(
-  resolve(import.meta.dirname, "../../.."),
-);
+const { values } = parseArgs({
+  options: { "masters-only": { type: "boolean" } },
+});
 const db = drizzle(config.dbCredentials.url);
 try {
   await db.transaction(async (tx) => {
+    await seedMasters(tx);
+    if (values["masters-only"]) return;
     await tx.execute(sql`lock table ${customers} in share row exclusive mode`);
     if (await tx.$count(customers)) {
       console.log("顧客が登録済みのためデモデータの追加をスキップしました。");
@@ -18,19 +23,18 @@ try {
     }
     const [member] = await tx
       .select({ id: roles.id })
-      .from(roles.table)
+      .from(roles)
       .where(eq(roles.code, "MEMBER"));
     if (!member) throw Error("MEMBER role is required");
     await tx
-      .insert(users.table)
+      .insert(users)
       .values(
         ["sato", "ito"].map((id) => ({
           id,
-          [profile.identity.iss]: "urn:crm:unbound",
-          [profile.identity.sub]: id,
+          email: `${id}@crm.invalid`,
           name: id,
-          [profile.role.via]: member.id,
-          [profile.active]: false,
+          roleId: member.id,
+          active: false,
         })),
       )
       .onConflictDoNothing({ target: users.id });

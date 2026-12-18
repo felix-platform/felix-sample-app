@@ -1,5 +1,5 @@
-import { customers } from "../../../db/tables/customers.ts";
-import { invoices } from "../../../db/tables/invoices.ts";
+import { customers } from "../../../db/schema/customers.ts";
+import { invoices } from "../../../db/schema/invoices.ts";
 import { and, eq, isNotNull } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 
