@@ -4,6 +4,27 @@ permissions:
   contents: read
 
 jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.14.6
+          terraform_wrapper: false
+      - name: Verify both environments and the release stages
+        working-directory: infra/azure
+        run: |
+          terraform fmt -check -recursive
+          for dir in staging production migration apps; do
+            terraform -chdir="$dir" init -input=false -backend=false -lockfile=readonly
+            terraform -chdir="$dir" validate
+          done
+          for file in *.sh; do bash -n "$file"; done
+
   containers:
     runs-on: ubuntu-latest
     timeout-minutes: 15

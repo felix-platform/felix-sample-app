@@ -1,0 +1,34 @@
+name: Deploy to Azure
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deploy staging first. Production promotes the verified staging images."
+        type: choice
+        required: true
+        default: staging
+        options: [staging, production]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: felix-sample-azure
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/azure-release.yml
+    with:
+      environment: staging
+
+  production:
+    if: inputs.target == 'production' && github.ref == 'refs/heads/main'
+    needs: staging
+    uses: ./.github/workflows/azure-release.yml
+    with:
+      environment: production
+      backend: ${{ needs.staging.outputs.backend }}
+      web: ${{ needs.staging.outputs.web }}

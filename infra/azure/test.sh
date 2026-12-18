@@ -38,6 +38,11 @@ test "$(db -d crm -Atc "select count(*) from crm.users")" = 0
 test "$(db -d crm -Atc "select rolcreaterole or rolcreatedb or rolbypassrls or rolsuper from pg_roles where rolname = 'felix_runtime'")" = f
 docker run --rm --network "$id" -e DATABASE_URL="$admin" "$backend" \
   node node_modules/.bin/felix user create --email smoke@example.invalid --role ADMIN
+docker run --rm --network "$id" --tmpfs /app/apps/web:uid=1000,gid=1000 -e DATABASE_URL="$runtime" \
+  "$backend" sh -ec 'node node_modules/.bin/felix export-schema
+    for field in allCustomers createCustomer createInvoice approveInvoice invoiceStats; do
+      grep -q "  $field(" apps/web/schema.graphql
+    done'
 docker run -d --name "$id-api" --network "$id" -e DATABASE_URL="$runtime" \
   -e APP_ORIGIN=https://crm.example.invalid -e IDP_ISSUER=https://idp.example.invalid \
   -e IDP_CLIENT_ID=smoke -e IDP_CLIENT_SECRET=test -e SESSION_SECRET="$(openssl rand -hex 32)" "$backend" >/dev/null

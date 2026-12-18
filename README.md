@@ -16,6 +16,10 @@ Worker は `IDP_ISSUER` を参照せず、`crm.users.id`、有効状態、紐づ
 
 Hono は JWT を検証し、`users` と `roles` を照合します。PostGraphile の自動 CRUD と操作権限フィールド（`viewerCanXXX`）の対象は `customers` と `invoices` です。承認時は請求書の更新と `dbos` へのキュー登録を同じトランザクションで行い、コミット後に Worker がキューからジョブを取得します。
 
+## Azure へのデプロイ
+
+[staging と production の構築手順](infra/azure/README.md) を参照してください。Felix の共通 Terraform モジュールで環境別に基盤を用意し、[GitHub Actions](.github/workflows/azure.yml) からコンテナを公開します。初期化ではロールだけを登録し、デモデータは投入しません。
+
 ## Felix IdP の接続設定
 
 1. IdP に CRM 専用のクライアントを登録し、コールバック URL を `<APP_ORIGIN>/auth/callback` に設定します。環境管理型の issuer は `https://<ホスト>/user_management/<環境のClient ID>` です。

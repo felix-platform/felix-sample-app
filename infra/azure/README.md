@@ -1,0 +1,136 @@
+# Azure に公開する
+
+最初に基盤を Terraform で作る。以降のアプリ更新は GitHub Actions の **Deploy to Azure** から実行する。リポジトリへの push や PR で動くのは検証だけ。以下はリポジトリ直下から Bash で実行する。
+
+| 項目 | [staging](staging/main.tf) | [production](production/main.tf) |
+| --- | --- | --- |
+| リソースグループ | `rg-crm-staging` | `rg-crm-production` |
+| VNet | `10.40.0.0/16` | `10.41.0.0/16` |
+| PostgreSQL 17 | B1ms、バックアップ7日 | D2s v3、バックアップ35日 |
+| Web と API の最小レプリカ数 | 0 | 1 |
+| DBOS Worker | 1 | 1 |
+
+[Felix の共通モジュール](https://github.com/felix-platform/felix/tree/33babf72d6acc98e3318da4affb158e89798d3c8/infra/azure) をコミットで固定している。DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環境別に作る。サブスクリプションは別々にできる。イメージ昇格は同じ Microsoft Entra テナント内を想定している。
+
+## 1. 環境別に基盤を作る
+
+Terraform 1.11 以上、Azure CLI、GitHub CLI、jq が必要。例では Japan East を使う。既存のネットワーク、リージョンの SKU とクォータ、可用性と費用を確認する。ステージングも DB や Worker の利用料がかかる。本番の DB は初期設定では単一サーバーで、ゾーン冗長構成は有効にしていない。
+
+環境ごとに次を実施する。
+
+1. [Azure Blob のバックエンド](https://developer.hashicorp.com/terraform/language/backend/azurerm) 用に専用のストレージアカウントを準備する。非公開コンテナ `felix-infra-<環境名>` と `felix-release-<環境名>` を作り、バージョン管理と削除保護を設定する。基盤用の state には DB パスワードも含まれる。基盤作成者だけに基盤コンテナの Storage Blob Data Contributor を付与する。
+2. 同じ基盤作成者で `az login` する。対象サブスクリプションでリソースグループ・各リソースとロール割り当てを作成できる権限が必要。Microsoft.App、Microsoft.OperationalInsights、Microsoft.DBforPostgreSQL、Microsoft.ContainerRegistry、Microsoft.Network、Microsoft.Storage、Microsoft.KeyVault、Microsoft.ManagedIdentity が登録済みか確認する。
+3. `ENV`、`ARM_SUBSCRIPTION_ID`、`TF_STATE_STORAGE` をその環境の値にして実行する。本番は `ENV=production` に変更し、本番用の保存先を指定する。
+
+```bash
+ENV=staging
+export ARM_SUBSCRIPTION_ID='<subscription-id>'
+TF_STATE_STORAGE='<state-storage-account>'
+az account set --subscription "$ARM_SUBSCRIPTION_ID"
+az account show --query '[name,id,tenantId]' -o table
+DIR="infra/azure/$ENV"
+terraform -chdir="$DIR" init -backend-config="storage_account_name=$TF_STATE_STORAGE"
+terraform -chdir="$DIR" apply
+terraform -chdir="$DIR" output -raw callback_url
+```
+
+初回に Key Vault の権限反映待ちで 403 が出た場合は、対象の権限と実行者を確認してから同じ構成で再度 apply する。PostgreSQL は VNet 内でのみ接続できる。基盤を変更した場合は手順3の GitHub 変数にも変更を反映する。
+
+## 2. Felix IdP と接続する
+
+[Felix IdP](https://github.com/felix-platform/felix-idp) で環境ごとに OIDC クライアントを用意する。前の手順で出力した HTTPS のコールバック URL を登録する。次の3件を `terraform -chdir="$DIR" output -raw vault_name` が示すアプリ用 Key Vault に登録する。秘密値は Azure ポータルや秘密管理ツールで設定する。
+
+| 名前 | 設定値 |
+| --- | --- |
+| `idp-issuer` | 環境ごとの HTTPS issuer |
+| `idp-client-id` | 対象クライアントの ID |
+| `idp-client-secret` | 対象クライアントのシークレット |
+
+`APP_ORIGIN`、`SESSION_SECRET`、`DATABASE_URL` は基盤側から渡す。Web コンテナの Caddy が静的ファイルを配信し、同一オリジンの `/auth/*` と `/graphql` を API に転送する。Worker には IdP の認証情報を渡さない。
+
+## 3. GitHub Environments を設定する
+
+`felix-platform/felix-sample-app` の Settings → Environments に `staging` と `production` を作成する。どちらもデプロイ元を `main` に限定し、本番には **Required reviewers** を設定する。承認ゲートはリポジトリ設定で有効になる。
+
+[GitHub Actions の OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-azure) 用に環境別の ID を作成する。issuer は `https://token.actions.githubusercontent.com`、audience は `api://AzureADTokenExchange`。subject は以下のうち対応する1つだけを登録する。
+
+```text
+repo:felix-platform/felix-sample-app:environment:staging
+repo:felix-platform/felix-sample-app:environment:production
+```
+
+| 公開用 ID のスコープ | ロールの例 |
+| --- | --- |
+| 自環境のリソースグループ | Reader、Container Apps Contributor、Container Apps Jobs Contributor |
+| 自環境の API・Worker・移行ジョブ用 ID | Managed Identity Operator |
+| 自環境の `felix-release-<環境名>` コンテナ | Storage Blob Data Contributor |
+| staging の ACR | staging の ID に AcrPush |
+| [イメージの昇格](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-import-images) | production の ID に両 ACR の Container Registry Data Importer and Data Reader。コピー先のダイジェスト照合用に production ACR の AcrPull |
+
+公開用 ID は DB 移行ジョブを開始・変更できるため、信頼できるブランチだけに限定する。基盤の state や Key Vault の秘密値を読み取る権限は付与しない。
+
+次の値は各 GitHub Environment の **Variables** に保存する。シークレットの値は含めない。`AZURE_DEPLOYMENT` は環境名や URL、Azure のリソース ID を含む。
+
+```bash
+REPO=felix-platform/felix-sample-app
+CLIENT_ID='<この環境の公開用 ID の client ID>'
+gh variable set AZURE_CLIENT_ID --repo "$REPO" --env "$ENV" --body "$CLIENT_ID"
+gh variable set AZURE_TENANT_ID --repo "$REPO" --env "$ENV" --body "$(az account show --query tenantId -o tsv)"
+gh variable set AZURE_SUBSCRIPTION_ID --repo "$REPO" --env "$ENV" --body "$ARM_SUBSCRIPTION_ID"
+gh variable set TF_STATE_STORAGE --repo "$REPO" --env "$ENV" --body "$TF_STATE_STORAGE"
+terraform -chdir="$DIR" output -json deployment | jq -ce . |
+  gh variable set AZURE_DEPLOYMENT --repo "$REPO" --env "$ENV"
+```
+
+production に限り、コピー元として staging の ACR のリソース ID も保存する。以下は **staging の基盤作成者** が実行する。
+
+```bash
+terraform -chdir=infra/azure/staging output -json deployment | jq -er .registry_id |
+  gh variable set STAGING_REGISTRY_ID --repo "$REPO" --env production
+```
+
+## 4. 公開する
+
+`main` 反映後、Actions → [Deploy to Azure](../../.github/workflows/azure.yml) → Run workflow で対象を選択する。
+
+- **staging** は Web とバックエンドをビルドし、PostgreSQL 17 で2回のマイグレーションとコンテナ動作をテストしてから staging の ACR に登録する。
+- **production** は同じ実行内で staging を先に公開する。staging 成功後に本番の承認を経て2イメージをダイジェスト指定で本番 ACR にコピーする。コピー元と一致しない場合は停止する。承認前に staging で手動の業務確認もできる。
+
+[公開処理](release.sh) は [移行ジョブ](migration/main.tf) を更新し、その実行 ID の成功を待ってから [アプリ](apps/main.tf) を更新する。ジョブは `felix migrate`、マスター登録、実行用 DB ログインの権限設定を行う。`npm run seed` やデモデータの投入は行わない。Worker は請求書 PDF と下書き EML を Azure Files に保存する。メールは送信しない。
+
+移行が失敗した場合はアプリ更新に進まない。DB とアプリ全体の自動ロールバックは行わないため、旧版と互換性のある DB 変更を先行させ、列の削除などを後続リリースに分ける。Terraform のリソース削除や置換が必要な変更は通常の公開処理で停止する。
+
+## 5. 最初の管理者を事前登録する
+
+初回公開だけでは CRM ユーザーは存在しない。IdP でメール確認済みの本人のアドレスを、対象環境の移行ジョブから `felix user create` で登録する。[ジョブの実行時オーバーライド](https://learn.microsoft.com/ja-jp/azure/container-apps/jobs) はこの1回だけに適用される。ジョブの管理権限がある運用担当者が対象のサブスクリプションを確認して実行する。
+
+```bash
+GROUP="rg-crm-$ENV"
+JOB="crm-$ENV-migrate"
+read -r -p '管理者の確認済みメールアドレス: ' EMAIL
+(
+  set -euo pipefail
+  file=$(mktemp)
+  trap 'rm -f "$file"' EXIT
+  az containerapp job show -g "$GROUP" -n "$JOB" --query properties.template -o json |
+    jq --arg email "$EMAIL" '.containers[0].command = ["node","node_modules/.bin/felix","user","create","--email",$email,"--role","ADMIN"] | .containers[0].args = []' > "$file"
+  az containerapp job start -g "$GROUP" -n "$JOB" --yaml "$file" --query name -o tsv
+)
+```
+
+Azure ポータルのジョブ履歴で表示された実行 ID の成功を確認する。ログインと顧客登録、請求書の承認、Azure Files の出力を確認する。すでに存在するユーザーを上書きする処理はない。
+
+## Azure に接続しない検証
+
+```bash
+terraform fmt -check -recursive infra/azure
+for target in staging production migration apps; do
+  terraform -chdir="infra/azure/$target" init -backend=false -lockfile=readonly
+  terraform -chdir="infra/azure/$target" validate
+done
+docker build --target backend -t felix-backend:test .
+docker build --target web -t felix-web:test .
+bash infra/azure/test.sh
+```
+
+モジュールの更新時は4つの `main.tf` の `ref` を同じコミットへ変更する。CI の検証には Azure の資格情報を使用しない。

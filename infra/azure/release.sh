@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ "$TARGET" == staging || "$TARGET" == production ]]
+dir=infra/azure
+group=$(jq -er .group <<< "$TF_VAR_deployment")
+[[ "$group" == "rg-crm-$TARGET" ]]
+
+apply_stage() {
+  local stage="$1" path="$dir/$1"
+  terraform -chdir="$path" init -input=false -lockfile=readonly -reconfigure \
+    -backend-config="storage_account_name=$TF_STATE_STORAGE" \
+    -backend-config="container_name=felix-release-$TARGET" \
+    -backend-config="key=crm/$TARGET/$stage.tfstate"
+  terraform -chdir="$path" plan -lock-timeout=5m -out=release.tfplan
+  terraform -chdir="$path" show -json release.tfplan |
+    jq -e 'all(.resource_changes[]?; (.change.actions | index("delete")) == null)' >/dev/null ||
+    { echo "Review destructive changes separately" >&2; exit 1; }
+  terraform -chdir="$path" apply -lock-timeout=5m release.tfplan
+}
+
+apply_stage migration
+job=$(terraform -chdir="$dir/migration" output -raw job_name)
+execution=$(az containerapp job start -g "$group" -n "$job" --query name -o tsv)
+[[ -n "$execution" ]]
+echo "Waiting for migration $execution"
+for _ in {1..100}; do
+  status=$(az containerapp job execution show -g "$group" -n "$job" \
+    --job-execution-name "$execution" --query properties.status -o tsv)
+  case "$status" in
+    Succeeded) break ;;
+    Failed|Stopped|Canceled|Cancelled) echo "Migration $status" >&2; exit 1 ;;
+  esac
+  sleep 10
+done
+[[ "$status" == Succeeded ]] || { echo "Migration timed out" >&2; exit 1; }
+
+apply_stage apps
+origin=$(terraform -chdir="$dir/apps" output -raw origin)
+[[ "$origin" == "$(jq -er .origin <<< "$TF_VAR_deployment")" ]]
+curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 30 "$origin/auth/me" | grep -qx null
+curl -fsS --max-time 30 "$origin/" | grep -q '<div id="root"'
+code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H "Origin: $origin" \
+  -H 'Content-Type: application/json' -d '{"query":"{__typename}"}' "$origin/graphql")
+[[ "$code" == 401 ]]
+echo "Deployed $TARGET to $origin"
