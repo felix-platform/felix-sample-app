@@ -16,7 +16,7 @@ const stats = defineSelection({
 export default defineQuery({
   name: "invoiceStats",
   table: "customers",
-  input: { customerId: nullable(stats.types.customerId) },
+  input: { customerId: nullable(customers.id) },
   returns: [stats.types],
   async resolve({ customerId }, { db }) {
     return db
