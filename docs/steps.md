@@ -52,7 +52,7 @@ npm run migrate
 npm start
 ```
 
-PostGraphile が起動時にDBを読み、`Invoice.memo` と登録・更新用の入力項目を公開する。通常の CRUD 用に Resolver を追加する作業はない。`npm start` で起動するのは [Hono と PostGraphile](../packages/engine/server.ts) の API のみ。Vite は手順6で別に起動する。
+PostGraphile が起動時にDBを読み、`Invoice.memo` と登録・更新用の入力項目を公開する。通常の CRUD 用に Resolver を追加する作業はない。`npm start` で起動するのは [Hono と PostGraphile](https://github.com/felix-platform/felix/blob/v0.1.0/packages/engine/server.ts) の API のみ。Vite は手順6で別に起動する。
 
 ## 4　詳細画面が備考を要求するようにする
 
@@ -168,7 +168,7 @@ git diff --check
 
 1. [invoices.ts](../apps/api/src/permissions/invoices.ts) の `rules` を編集する。たとえば承認者を変える場合は、`viewerCanApprove` と更新後の検査に共通の `update.actions.Approve.allow` を変更する。
 2. `npm run generate` で [definePermissions の設定](../apps/api/src/permissions/invoices.ts) から生成されたポリシーの差分を確認する。手順3に沿って移行し、API を再起動する。
-3. [viewerPermissions.ts](../packages/engine/viewerPermissions.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
+3. [viewerPermissions.ts](https://github.com/felix-platform/felix/blob/v0.1.0/packages/engine/viewerPermissions.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
 4. 画面を再読み込みして表示を確認する。権限のない担当者で承認 Mutation を直接呼び出しても `false` が返り、請求書が未承認のままか確認する。
 
 ### 新しい viewerCan フィールドを追加する
@@ -180,7 +180,7 @@ git diff --check
 ### 承認のような業務操作を追加する
 
 1. [approveInvoice.ts](../apps/api/src/resolvers/approveInvoice.ts) を参考に `apps/api/src/resolvers/` に入力型、Mutation、更新条件を書く。確認した値が変わっていたら更新しない。今回の備考も承認対象にする場合は確認画面、送信値、入力型、NULL を考慮した更新条件のすべてに含める。
-2. [transactionDb](../packages/engine/transactionDb.ts) で同じ接続を使う。承認例では [初期SQL](../apps/api/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
+2. [transactionDb](https://github.com/felix-platform/felix/blob/v0.1.0/packages/engine/transactionDb.ts) で同じ接続を使う。承認例では [初期SQL](../apps/api/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
 3. `apps/api/src/resolvers/` 配下で PostGraphile プラグインを default または末尾が `Plugin` の名前で export する。[設定](../apps/api/felix.config.ts) の `engine.resolvers` に一致するファイルは API 再起動時と `npm run codegen` 時に読み込まれる。[approve.graphql](../apps/web/src/features/invoices/detail/approve.graphql) のように操作を書き、型生成、Hook、ボタンの順でつなぐ。
 4. 正常系、権限のない担当者、二重実行、確認後の変更、通常 CRUD による迂回をテストする。
 

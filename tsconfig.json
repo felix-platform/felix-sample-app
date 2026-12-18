@@ -18,9 +18,6 @@
     "apps/web/codegen.ts",
     "apps/web/vite.config.ts",
     "apps/api/felix.config.ts",
-    "packages/sdk",
-    "apps/api/src",
-    "packages/auth",
-    "packages/engine"
+    "apps/api/src"
   ]
 }
