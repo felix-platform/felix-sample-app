@@ -11,7 +11,6 @@
     "codegen": "npm run codegen --workspace @crm/api",
     "typecheck": "tsc --noEmit",
     "preview": "npm run preview --workspace @crm/web",
-    "user:add": "node --env-file=.env apps/api/src/db/scripts/addUser.ts",
     "seed": "npm run seed --workspace @crm/api",
     "lint": "eslint apps --max-warnings 0",
     "format": "prettier --write apps",
