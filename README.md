@@ -1,10 +1,10 @@
 # Felix Sample App
 
-[Felix SDK](https://github.com/felix-platform/felix) を使った顧客管理のサンプルです。[API の依存定義](apps/api/package.json) で `@felix/sdk` の [v0.15.0](https://github.com/felix-platform/felix/releases/tag/v0.15.0) を固定しています。`npm ci` で CLI も入るため、SDK 本体のクローンや個別ビルドは不要です。
+[Felix SDK](https://github.com/felix-platform/felix) を使った顧客管理のサンプルです。[API の依存定義](apps/api/package.json) で `@felix/sdk` の [v0.16.0](https://github.com/felix-platform/felix/releases/tag/v0.16.0) を固定しています。`npm ci` で CLI も入るため、SDK 本体のクローンや個別ビルドは不要です。
 
 [開発手順｜請求書に備考を追加する](docs/steps.md) ・ [責務の早見表と処理の流れ](docs/development.md)
 
-顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で実装しています。Drizzle で顧客と請求書を1回だけ `LEFT JOIN` し、顧客別・承認状態別に件数と金額を集計します。Resolver が顧客ごとに1件にまとめた結果を、一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `engine.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.15.0/packages/engine/viewerPermissionsPlugin.ts) が `engine.permissions` で読み込んだ [請求書の定義](apps/api/src/permissions/invoices.ts) の権限定義から `viewerCan...` フィールドを生成します。
+顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で実装しています。Drizzle で顧客と請求書を1回だけ `LEFT JOIN` し、顧客別・承認状態別に件数と金額を集計します。Resolver が顧客ごとに1件にまとめた結果を、一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `engine.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.16.0/packages/engine/viewerPermissionsPlugin.ts) が `engine.permissions` で読み込んだ [請求書の定義](apps/api/src/permissions/invoices.ts) の権限定義から `viewerCan...` フィールドを生成します。
 
 **認証**　[Felix IdP](https://github.com/felix-platform/felix-idp) の OIDC 認可コードフローと PKCE を使います。CRM に登録済みのユーザーだけがアクセスできます。
 
@@ -63,10 +63,10 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 
 | 場所 | 役割 |
 |---|---|
-| [Worker](https://github.com/felix-platform/felix/blob/v0.15.0/packages/sdk/worker.ts) | `defineWorkflow` と `defineSchedule` による定期実行と請求書集計 |
-| [packages/engine](https://github.com/felix-platform/felix/tree/v0.15.0/packages/engine) | Hono の起動、PostGraphile の初期化、RLS 用の設定、操作権限フィールド、Drizzle 連携、スキーマ出力 |
-| [packages/sdk](https://github.com/felix-platform/felix/tree/v0.15.0/packages/sdk) | [felix.config.ts](apps/api/felix.config.ts) を読み、[CLI](https://github.com/felix-platform/felix/blob/v0.15.0/packages/sdk/cli.ts) から API・Worker 起動、DB 移行、型生成を実行 |
-| [packages/auth](https://github.com/felix-platform/felix/tree/v0.15.0/packages/auth) | Felix IdP 連携、JWT、Cookie、Hono の認証ミドルウェア |
+| [Worker](https://github.com/felix-platform/felix/blob/v0.16.0/packages/sdk/worker.ts) | `defineWorkflow` と `defineSchedule` による定期実行と請求書集計 |
+| [packages/engine](https://github.com/felix-platform/felix/tree/v0.16.0/packages/engine) | Hono の起動、PostGraphile の初期化、RLS 用の設定、操作権限フィールド、Drizzle 連携、スキーマ出力 |
+| [packages/sdk](https://github.com/felix-platform/felix/tree/v0.16.0/packages/sdk) | [felix.config.ts](apps/api/felix.config.ts) を読み、[CLI](https://github.com/felix-platform/felix/blob/v0.16.0/packages/sdk/cli.ts) から API・Worker 起動、DB 移行、型生成を実行 |
+| [packages/auth](https://github.com/felix-platform/felix/tree/v0.16.0/packages/auth) | Felix IdP 連携、JWT、Cookie、Hono の認証ミドルウェア |
 
 ## ローカルで試す
 
@@ -109,10 +109,10 @@ npm run seed
 
 [デフォルト権限](apps/api/migrations/0000_init.sql) の適用後、同じマイグレーションロールが `crm` に作る新規テーブルには `app_user` の CRUD 権限が自動で付きます。RLS はテーブルごとに定義してください。既存の請求書の列権限は維持します。
 
-既存DBでも API 更新前に `npm run migrate` を実行してください。Drizzle の適用後に [dbos.ts](https://github.com/felix-platform/felix/blob/v0.15.0/packages/sdk/dbos.ts) が DBOS の管理テーブルを準備し、承認時のキュー登録に必要な列権限を `app_user` に付与します。
+既存DBでも API 更新前に `npm run migrate` を実行してください。Drizzle の適用後に [dbos.ts](https://github.com/felix-platform/felix/blob/v0.16.0/packages/sdk/dbos.ts) が DBOS の管理テーブルを準備し、承認時のキュー登録に必要な列権限を `app_user` に付与します。
 
 - [apps/api/src/db/](apps/api/src/db/) と [テーブル別の権限設定](apps/api/src/permissions/) でテーブルと行単位のポリシーを定義。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/migrations/0000_init.sql) にロールの作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
-- [共通サーバー](https://github.com/felix-platform/felix/blob/v0.15.0/packages/engine/httpServer.ts) で Origin とセッションを検証し、[felix.config.ts](apps/api/felix.config.ts) の `engine.schema` で crm スキーマだけを公開します。DB ロールは app_user、app.owner は登録したユーザーID、app.user_role は ADMIN または MEMBER です。
+- [共通サーバー](https://github.com/felix-platform/felix/blob/v0.16.0/packages/engine/httpServer.ts) で Origin とセッションを検証し、[felix.config.ts](apps/api/felix.config.ts) の `engine.schema` で crm スキーマだけを公開します。DB ロールは app_user、app.owner は登録したユーザーID、app.user_role は ADMIN または MEMBER です。
 - [React 画面](apps/web/src/features) は Tailwind CSS と TanStack Router を使用。会社名から顧客詳細（`/customers/$id`）を開けます。
 - [TanStack Query](apps/web/src/features/customers/list/hooks.ts) は担当者別に GraphQL の取得結果をキャッシュし、変更後に該当担当者のデータを再取得します。
 
@@ -141,7 +141,7 @@ API は 4080 番で起動します。[Vite](apps/web/vite.config.ts) は `/auth`
 
 Codegen が生成するのは [TypeScript の型と型付きドキュメント](apps/web/src/generated/) です。生成物は Git に含まれるため、初回起動時の再生成は不要です。画面のデータ取得には API と DB が必要です。[画面ごとの Hooks](apps/web/src/features/invoices/detail/hooks.ts) は手書きで、[queryFor](apps/web/src/shared/queries.ts) が通信とキャッシュキーの組み立てを共通化しています。
 
-マイグレーション済み DB から [SDK](https://github.com/felix-platform/felix/blob/v0.15.0/packages/sdk/index.ts) が [felix.config.ts](apps/api/felix.config.ts) と同じ階層を基準に `../web/schema.graphql` にスキーマを書き出します。Codegen に API 起動やログインは不要です。
+マイグレーション済み DB から [SDK](https://github.com/felix-platform/felix/blob/v0.16.0/packages/sdk/index.ts) が [felix.config.ts](apps/api/felix.config.ts) と同じ階層を基準に `../web/schema.graphql` にスキーマを書き出します。Codegen に API 起動やログインは不要です。
 
 ```sh
 npm run codegen
@@ -180,7 +180,7 @@ query CustomerInvoicesAndStats($rowId: UUID!) {
 
 請求書に担当者のコピーは持たせず、顧客の RLS で見える行に紐づく請求書だけを読み書きできます。
 
-[請求書詳細](apps/web/src/features/invoices/detail/query.graphql)では GraphQL の `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` で編集・削除・承認ボタンを出し分けます。[definePermissions による請求書の権限定義](apps/api/src/permissions/invoices.ts) を移行SQLの生成時と [GraphQL の取得SQLの組み立て時](https://github.com/felix-platform/felix/blob/v0.15.0/packages/engine/viewerPermissionsPlugin.ts) に使います。権限条件を変更したときは、DB への移行適用と API 再起動の両方が必要です。[表示と RLS の共通ルール](docs/development.md#操作ボタンの表示を変更する) を参照してください。
+[請求書詳細](apps/web/src/features/invoices/detail/query.graphql)では GraphQL の `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` で編集・削除・承認ボタンを出し分けます。[definePermissions による請求書の権限定義](apps/api/src/permissions/invoices.ts) を移行SQLの生成時と [GraphQL の取得SQLの組み立て時](https://github.com/felix-platform/felix/blob/v0.16.0/packages/engine/viewerPermissionsPlugin.ts) に使います。権限条件を変更したときは、DB への移行適用と API 再起動の両方が必要です。[表示と RLS の共通ルール](docs/development.md#操作ボタンの表示を変更する) を参照してください。
 
 ### 画面を追加するときの配置
 
