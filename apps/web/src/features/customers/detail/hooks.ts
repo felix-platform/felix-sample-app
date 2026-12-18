@@ -9,12 +9,14 @@ export function useCustomer(owner: string, rowId: string) {
       owner,
       CustomerDetailDocument,
       { rowId },
-      ({ customerByRowId: customer, invoiceStats }) =>
-        customer && {
+      ({ customerByRowId: customer, invoiceStats: [stats] }) => {
+        if (!customer || !stats) return null;
+        return {
           ...customer,
-          stats: invoiceStats,
+          stats,
           invoices: listNodes(customer.invoicesByCustomerId, "請求書"),
-        },
+        };
+      },
     ),
   );
 }

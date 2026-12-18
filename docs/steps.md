@@ -182,10 +182,10 @@ git diff --check
 顧客別の請求書集計は実装済み。別の集計を増やす場合は以下の流れを参考にする。
 
 1. [invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts) のように、`apps/api/src/resolvers/` に [defineQuery](https://github.com/felix-platform/felix/blob/v0.8.0/packages/sdk/query.ts) で入力・出力・集計処理を書く。`ctx.db` はログインユーザーの RLS が適用される読み取り専用の Drizzle。ファイルの default export と名前が `Plugin` で終わる export が自動登録される。
-2. [一覧](../apps/web/src/features/customers/list/query.graphql) では `invoiceStatsByCustomer` で全顧客分をまとめて取得する。[詳細](../apps/web/src/features/customers/detail/query.graphql) では `invoiceStats` に表示中の顧客の UUID を渡す。追加したい項目を画面ごとに選ぶ。
+2. [一覧](../apps/web/src/features/customers/list/query.graphql) では `invoiceStats(input: {})` で担当顧客分をまとめて取得する。[詳細](../apps/web/src/features/customers/detail/query.graphql) では `invoiceStats(input: { customerId: $rowId })` で表示中の顧客に絞り、返された配列の先頭を使う。追加したい項目を画面ごとに選ぶ。
 3. `npm run codegen` を実行し、[生成ファイル](../apps/web/src/generated/graphql.ts) の `CustomersDocument` と `CustomerDetailDocument` を確認する。API を再起動する。
 4. [一覧の Hook](../apps/web/src/features/customers/list/hooks.ts) から [InvoiceCell](../apps/web/src/features/customers/list/InvoiceCell.tsx) に、[詳細の Hook](../apps/web/src/features/customers/detail/hooks.ts) から [InvoiceStats](../apps/web/src/features/customers/detail/InvoiceStats.tsx) に集計結果を渡す。
-5. 請求書がない顧客は 0件・0円、承認時は総額を保ったまま内訳だけが変わることを確認する。別担当者の顧客は一覧に出ず、ID を直接指定しても `customerByRowId` は `null`、`invoiceStats` は 0件・0円になる。
+5. 請求書がない顧客は 0件・0円、承認時は総額を保ったまま内訳だけが変わることを確認する。別担当者の顧客は一覧に出ず、ID を直接指定しても `customerByRowId` は `null`、`invoiceStats` は空配列になる。
 
 ### 承認のような業務操作を追加する
 

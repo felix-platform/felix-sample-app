@@ -13,10 +13,8 @@ export function useCustomers(owner: string) {
       owner,
       CustomersDocument,
       {},
-      ({ allCustomers, invoiceStatsByCustomer }) => {
-        const stats = new Map(
-          invoiceStatsByCustomer.map((row) => [row.customerId, row]),
-        );
+      ({ allCustomers, invoiceStats }) => {
+        const stats = new Map(invoiceStats.map((row) => [row.customerId, row]));
         return listNodes(allCustomers, "顧客")
           .map((customer) => ({
             ...customer,

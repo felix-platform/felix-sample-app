@@ -154,7 +154,7 @@ npm run build
 
 既存環境では `npm run migrate` 後にサーバーを再起動してください。佐藤の青葉商事の「2件 / 110,000円」を開くと、発行日・件名・金額が見えます。[請求書一覧](http://127.0.0.1:5173/invoices)では件名・請求先で検索できます。件名から詳細を開いて編集・削除できます。新規登録は一覧と顧客詳細の両方から可能です。金額は正の整数（円）です。請求書がある顧客の削除は外部キーで制限します。
 
-[請求書定義](apps/api/src/db/invoices.ts) の `customer_id` が [顧客](apps/api/src/db/customers.ts) の `id` を参照します。顧客詳細では、PostGraphile が外部キーから生成した `invoicesByCustomerId` で明細を、[defineQuery で実装した集計](apps/api/src/resolvers/invoiceStats.ts) で合計と承認済みの内訳を取得します。次の例では `rowId` に顧客の UUID を渡します。
+[請求書定義](apps/api/src/db/invoices.ts) の `customer_id` が [顧客](apps/api/src/db/customers.ts) の `id` を参照します。顧客詳細では、PostGraphile が外部キーから生成した `invoicesByCustomerId` で明細を、[defineQuery で実装した集計](apps/api/src/resolvers/invoiceStats.ts) で合計と承認済みの内訳を取得します。次の例では `rowId` に顧客の UUID を渡します。集計結果は常に配列で、顧客を指定した場合は最大1件です。
 
 ```graphql
 query CustomerInvoicesAndStats($rowId: UUID!) {
@@ -208,9 +208,9 @@ ADMIN（例では佐藤）で請求書詳細を開き、「承認する」から
 
 ### 顧客別の集計を画面で見る
 
-API と Web を起動し、[顧客一覧](http://127.0.0.1:5173/)を開きます。`invoiceStatsByCustomer` が担当顧客ごとに全期間の請求書をまとめて集計します。最初のリクエストで顧客情報と集計結果を取得し、請求書欄を開いたときだけその顧客の明細を読み込みます。請求書のない顧客も「0件 / 0円」と表示します。
+API と Web を起動し、[顧客一覧](http://127.0.0.1:5173/)を開きます。`invoiceStats(input: {})` が担当顧客ごとに全期間の請求書をまとめて集計します。最初のリクエストで顧客情報と集計結果を取得し、請求書欄を開いたときだけその顧客の明細を読み込みます。請求書のない顧客も「0件 / 0円」と表示します。
 
-顧客名を選ぶと、`invoiceStats` の結果から請求総額・未承認・承認済みの金額と件数を表示します。たとえば初期データの青葉商事は2件で110,000円です。初期設定費を承認すると、未承認は1件で22,000円、承認済みは1件で88,000円になります。画面の集計には Worker が不要です。
+顧客名を選ぶと、`invoiceStats(input: { customerId: $rowId })` でその顧客に絞り、請求総額・未承認・承認済みの金額と件数を表示します。たとえば初期データの青葉商事は2件で110,000円です。初期設定費を承認すると、未承認は1件で22,000円、承認済みは1件で88,000円になります。画面の集計には Worker が不要です。
 
 ### 担当者別の日次集計をログで見る
 

@@ -5,7 +5,7 @@ query Customers {
       ...CustomerEditorFields
     }
   }
-  invoiceStatsByCustomer {
+  invoiceStats(input: {}) {
     customerId
     invoiceCount
     approvedCount

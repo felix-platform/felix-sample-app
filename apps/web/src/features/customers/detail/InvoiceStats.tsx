@@ -4,7 +4,7 @@ import { yen } from "../../invoices/format";
 export function InvoiceStats({
   stats,
 }: {
-  stats: CustomerDetailQuery["invoiceStats"];
+  stats: CustomerDetailQuery["invoiceStats"][number];
 }) {
   const total = BigInt(stats.totalYen);
   const approved = BigInt(stats.approvedYen);

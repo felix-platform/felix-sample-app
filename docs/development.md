@@ -84,10 +84,10 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 ### 顧客ごとの請求書集計を表示する
 
-[集計 Resolver](../apps/api/src/resolvers/invoiceStats.ts) は [defineQuery](https://github.com/felix-platform/felix/blob/v0.8.0/packages/sdk/query.ts) の読み取り専用 `ctx.db` を使う。顧客と請求書の両方にログインユーザーの RLS が適用される。
+[集計 Resolver](../apps/api/src/resolvers/invoiceStats.ts) は [defineQuery](https://github.com/felix-platform/felix/blob/v0.8.0/packages/sdk/query.ts) の読み取り専用 `ctx.db` を使う。顧客と請求書の両方にログインユーザーの RLS が適用される。`invoiceStats` の `input` は必須で、`customerId` は省略できる。省略時と `null` の場合は閲覧できる顧客すべてを返し、UUID を指定した場合はその顧客だけを返す。戻り値は常に配列になる。
 
-- [顧客一覧](../apps/web/src/features/customers/list/query.graphql) は `allCustomers` と `invoiceStatsByCustomer` を1回のリクエストにまとめる。顧客を起点に請求書を左外部結合し、顧客 ID ごとに集計する。`count(invoices.id)` を使うため、明細がない顧客の件数は 0 になる。[Hook](../apps/web/src/features/customers/list/hooks.ts) は顧客 ID で結果を対応付ける。行を開くと [CustomerInvoices](../apps/web/src/features/invoices/components/InvoiceSummary.graphql) で該当顧客の明細だけを取得する。
-- [顧客詳細](../apps/web/src/features/customers/detail/query.graphql) は顧客 ID を `invoiceStats` に渡す。[InvoiceStats.tsx](../apps/web/src/features/customers/detail/InvoiceStats.tsx) で全体と承認済みの差を未承認として表示する。合計は GraphQL の `Int` の上限を超えるため、円単位の文字列で受け取り `BigInt` で計算する。
+- [顧客一覧](../apps/web/src/features/customers/list/query.graphql) は `allCustomers` と `invoiceStats(input: {})` を1回のリクエストにまとめる。顧客を起点に請求書を左外部結合し、顧客 ID ごとに集計する。`count(invoices.id)` を使うため、明細がない顧客の件数は 0 になる。[Hook](../apps/web/src/features/customers/list/hooks.ts) は顧客 ID で結果を対応付ける。行を開くと [CustomerInvoices](../apps/web/src/features/invoices/components/InvoiceSummary.graphql) で該当顧客の明細だけを取得する。
+- [顧客詳細](../apps/web/src/features/customers/detail/query.graphql) は `invoiceStats(input: { customerId: $rowId })` で1社に絞る。[Hook](../apps/web/src/features/customers/detail/hooks.ts) は配列の先頭を使い、対象がない場合は `null` を返す。[InvoiceStats.tsx](../apps/web/src/features/customers/detail/InvoiceStats.tsx) で全体と承認済みの差を未承認として表示する。合計は GraphQL の `Int` の上限を超えることがあるため、円単位の文字列で受け取り `BigInt` で計算する。
 - 請求書の登録・編集・削除・承認後は [invalidateCrmQueries](../apps/web/src/shared/queries.ts) で担当者の顧客・請求書キャッシュを無効化する。請求先を変えた場合は変更前後の顧客の集計が更新される。
 
 ### 請求書詳細を開く
