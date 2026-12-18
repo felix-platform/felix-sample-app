@@ -1,9 +1,9 @@
-import { agg, defineQuery, defineSelection, nullable } from "@felix/sdk";
+import { agg, defineQuery, nullable } from "@felix/sdk";
 import { eq, isNotNull } from "drizzle-orm";
 import { customers } from "../db/customers.ts";
 import { invoices } from "../db/invoices.ts";
 
-const stats = defineSelection({
+const stats = {
   customerId: customers.id,
   invoiceCount: agg.count(invoices.id),
   approvedCount: agg.count(invoices.approvedAt),
@@ -11,16 +11,16 @@ const stats = defineSelection({
   approvedYen: agg.sumText(invoices.amount, {
     filter: isNotNull(invoices.approvedAt),
   }),
-});
+};
 
 export default defineQuery({
   name: "invoiceStats",
   table: "customers",
   input: { customerId: nullable(customers.id) },
-  returns: [stats.types],
+  returns: [stats],
   async resolve({ customerId }, { db }) {
     return db
-      .select(stats.fields)
+      .select(stats)
       .from(customers)
       .leftJoin(invoices, eq(invoices.customerId, customers.id))
       .where(customerId == null ? undefined : eq(customers.id, customerId))
