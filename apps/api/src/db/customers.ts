@@ -2,7 +2,7 @@ import { definePermissions } from "@felix/sdk";
 import { sql } from "drizzle-orm";
 import { text, uuid, check } from "drizzle-orm/pg-core";
 
-import { crm } from "./namespace.ts";
+import { crm } from "./schema.ts";
 import { users } from "./users.ts";
 
 const permissions = definePermissions({

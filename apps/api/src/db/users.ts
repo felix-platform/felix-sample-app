@@ -1,7 +1,7 @@
 import { text, boolean, unique, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-import { crm } from "./namespace.ts";
+import { crm } from "./schema.ts";
 import { roles } from "./roles.ts";
 export const users = crm.table(
   "users",

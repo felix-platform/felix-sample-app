@@ -9,7 +9,7 @@ import {
   check,
   index,
 } from "drizzle-orm/pg-core";
-import { crm } from "./namespace.ts";
+import { crm } from "./schema.ts";
 import { customers } from "./customers.ts";
 
 const permissions = definePermissions({

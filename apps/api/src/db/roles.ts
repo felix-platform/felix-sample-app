@@ -1,5 +1,5 @@
 import { text, uuid } from "drizzle-orm/pg-core";
-import { crm } from "./namespace.ts";
+import { crm } from "./schema.ts";
 
 export const roles = crm.table("roles", {
   id: uuid().primaryKey().defaultRandom(),
