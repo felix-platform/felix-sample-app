@@ -1,6 +1,6 @@
 # 顧客管理アプリ 開発マニュアル
 
-[手を動かす開発手順はこちら](steps.md)
+[手を動かす開発手順](steps.md) ｜ [Azure の staging・production への公開](../infra/azure/README.md)
 
 ![顧客管理システムの構成図。Felix IdP 認証、CRM の JWT、RLS と DBOS](architecture-email.png)
 

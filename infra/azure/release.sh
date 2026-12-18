@@ -38,6 +38,32 @@ done
 apply_stage apps
 origin=$(terraform -chdir="$dir/apps" output -raw origin)
 [[ "$origin" == "$(jq -er .origin <<< "$TF_VAR_deployment")" ]]
+registry=$(jq -er .registry <<< "$TF_VAR_deployment")
+wait_for_revision() {
+  local app=$1 revision
+  for _ in {1..36}; do
+    if revision=$(az containerapp show -n "$app" -g "$group" -o json |
+      jq -er --arg backend "$registry/backend@$TF_VAR_backend_digest" --arg web "$registry/web@$TF_VAR_web_digest" '
+        .properties |
+        select(.latestReadyRevisionName and .latestReadyRevisionName == .latestRevisionName) |
+        (.template.containers | map({key:.name,value:.image}) | from_entries) as $images |
+        select(if ($images | has("worker")) then $images.worker == $backend
+               else $images.api == $backend and $images.web == $web end) |
+        .latestReadyRevisionName'); then
+      if [[ "$app" != *-worker ]] || az containerapp revision show -n "$app" -g "$group" --revision "$revision" -o json |
+        jq -e '.properties | .active and .replicas > 0 and (.runningState | startswith("Running"))' >/dev/null; then
+        echo "Ready: $revision"
+        return 0
+      fi
+    fi
+    sleep 5
+  done
+  echo "Expected revision unavailable for $app" >&2
+  return 1
+}
+
+wait_for_revision "crm-$TARGET"
+wait_for_revision "crm-$TARGET-worker"
 curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 30 "$origin/auth/me" | grep -qx null
 curl -fsS --max-time 30 "$origin/" | grep -q '<div id="root"'
 code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H "Origin: $origin" \

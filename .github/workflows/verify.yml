@@ -24,6 +24,7 @@ jobs:
             terraform -chdir="$dir" validate
           done
           for file in *.sh; do bash -n "$file"; done
+          bash tests/release.sh
 
   containers:
     runs-on: ubuntu-latest

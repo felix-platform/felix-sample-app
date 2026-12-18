@@ -2,6 +2,8 @@
 
 最初に基盤を Terraform で作る。以降のアプリ更新は GitHub Actions の **Deploy to Azure** から実行する。リポジトリへの push や PR で動くのは検証だけ。以下はリポジトリ直下から Bash で実行する。
 
+![Terraform で環境を分離し、GitHub Actions で検証済みのイメージを本番に昇格する](../../docs/azure-deployment.png)
+
 | 項目 | [staging](staging/main.tf) | [production](production/main.tf) |
 | --- | --- | --- |
 | リソースグループ | `rg-crm-staging` | `rg-crm-production` |
@@ -97,6 +99,8 @@ terraform -chdir=infra/azure/staging output -json deployment | jq -er .registry_
 - **production** は同じ実行内で staging を先に公開する。staging 成功後に本番の承認を経て2イメージをダイジェスト指定で本番 ACR にコピーする。コピー元と一致しない場合は停止する。承認前に staging で手動の業務確認もできる。
 
 [公開処理](release.sh) は [移行ジョブ](migration/main.tf) を更新し、その実行 ID の成功を待ってから [アプリ](apps/main.tf) を更新する。ジョブは `felix migrate`、マスター登録、実行用 DB ログインの権限設定を行う。`npm run seed` やデモデータの投入は行わない。Worker は請求書 PDF と下書き EML を Azure Files に保存する。メールは送信しない。
+
+公開後は Web・API・Worker の最新リビジョンとイメージ、Worker の稼働レプリカ、Web と認証 API の応答、未ログインの GraphQL リクエストが拒否されることを検査する。実際の IdP ログインと請求書作成は staging で確認する。
 
 移行が失敗した場合はアプリ更新に進まない。DB とアプリ全体の自動ロールバックは行わないため、旧版と互換性のある DB 変更を先行させ、列の削除などを後続リリースに分ける。Terraform のリソース削除や置換が必要な変更は通常の公開処理で停止する。
 
