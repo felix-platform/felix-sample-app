@@ -1,9 +1,16 @@
+import { definePermissions } from "@felix/sdk";
 import { sql } from "drizzle-orm";
 import { text, uuid, check } from "drizzle-orm/pg-core";
 
 import { crm } from "./namespace.ts";
 import { users } from "./users.ts";
-import { permissions } from "../permissions/customers.ts";
+
+const permissions = definePermissions({
+  table: "customers",
+  rules: ({ sql, record, user }) => ({
+    scope: { name: "own_customers", using: sql`${record.owner} = ${user.id}` },
+  }),
+});
 
 export const customers = crm.table(
   "customers",

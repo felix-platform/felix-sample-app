@@ -21,7 +21,6 @@ export default defineConfig({
     schema: "crm",
     dbRole: "app_user",
     expose: ["customers", "invoices"],
-    permissions: ["./src/permissions/**/*.ts"],
     resolvers: ["./src/resolvers/**/*.ts"],
   },
   worker: {
