@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { customers } from "../customers.ts";
 import { invoices } from "../invoices.ts";
 
-const { users, roles } = await config.authTables(
+const { users, roles, profile } = await config.authTables(
   resolve(import.meta.dirname, "../../.."),
 );
 const db = drizzle(config.dbCredentials.url);
@@ -18,19 +18,19 @@ try {
     }
     const [member] = await tx
       .select({ id: roles.id })
-      .from(roles)
+      .from(roles.table)
       .where(eq(roles.code, "MEMBER"));
     if (!member) throw Error("MEMBER role is required");
     await tx
-      .insert(users)
+      .insert(users.table)
       .values(
         ["sato", "ito"].map((id) => ({
           id,
-          issuer: "urn:crm:unbound",
-          subject: id,
+          [profile.identity.iss]: "urn:crm:unbound",
+          [profile.identity.sub]: id,
           name: id,
-          roleId: member.id,
-          active: false,
+          [profile.role.via]: member.id,
+          [profile.active]: false,
         })),
       )
       .onConflictDoNothing({ target: users.id });

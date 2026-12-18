@@ -1,6 +1,7 @@
 import { defineConfig } from "@felix/sdk";
 
 export default defineConfig({
+  name: "crm",
   db: {
     dialect: "postgresql",
     schema: ["./src/db/*.ts"],
@@ -8,20 +9,24 @@ export default defineConfig({
     dbCredentials: { url: process.env.DATABASE_URL! },
   },
   auth: {
-    appId: "crm",
-    users: "users",
-    roles: "roles",
+    provider: "oidc",
+    userProfile: {
+      table: "users",
+      identity: { iss: "issuer", sub: "subject" },
+      active: "active",
+      role: { via: "roleId", field: "roles.code" },
+    },
   },
-  engine: {
+  graphql: {
     schema: "crm",
-    role: "app_user",
+    dbRole: "app_user",
+    expose: ["customers", "invoices"],
     permissions: ["./src/permissions/**/*.ts"],
     resolvers: ["./src/resolvers/**/*.ts"],
   },
-  server: { port: 4080 },
   worker: {
-    name: "crm-worker",
     workflows: ["./src/workflows/**/*.ts"],
     schedules: ["./src/schedules/**/*.ts"],
   },
+  server: { port: 4080 },
 });

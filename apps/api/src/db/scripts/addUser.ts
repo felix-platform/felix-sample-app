@@ -16,23 +16,28 @@ if (
 }
 if (!process.env.IDP_ISSUER) throw Error("IDP_ISSUER is required");
 const issuer = new URL(process.env.IDP_ISSUER).href.replace(/\/$/, "");
-const { users, roles } = await config.authTables(
+const { users, roles, profile } = await config.authTables(
   resolve(import.meta.dirname, "../../.."),
 );
 const db = drizzle(config.dbCredentials.url);
 try {
   const [selected] = await db
     .select({ id: roles.id })
-    .from(roles)
+    .from(roles.table)
     .where(eq(roles.code, role));
   if (!selected) throw Error("Unknown role code");
-  const account = { issuer, subject, name, roleId: selected.id };
+  const account = {
+    [profile.identity.iss]: issuer,
+    [profile.identity.sub]: subject,
+    name,
+    [profile.role.via]: selected.id,
+  };
   const [created] = await db
-    .insert(users)
+    .insert(users.table)
     .values({ ...account, id })
     .onConflictDoUpdate({
       target: users.id,
-      set: { ...account, active: true },
+      set: { ...account, [profile.active]: true },
       setWhere: and(
         eq(users.issuer, "urn:crm:unbound"),
         eq(users.active, false),
