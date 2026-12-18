@@ -1,7 +1,7 @@
 import { defineQuery, nullable } from "@felix/sdk";
 import { count, eq, isNotNull, sum } from "drizzle-orm";
-import { customers } from "../db/customers.ts";
-import { invoices } from "../db/invoices.ts";
+import { customers } from "../db/tables/customers.ts";
+import { invoices } from "../db/tables/invoices.ts";
 
 const approved = isNotNull(invoices.approvedAt).mapWith(Boolean);
 

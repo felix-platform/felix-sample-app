@@ -2,8 +2,8 @@ import config from "../../../felix.config.ts";
 import { resolve } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { customers } from "../customers.ts";
-import { invoices } from "../invoices.ts";
+import { customers } from "../tables/customers.ts";
+import { invoices } from "../tables/invoices.ts";
 
 const { users, roles, profile } = await config.authTables(
   resolve(import.meta.dirname, "../../.."),

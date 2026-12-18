@@ -25,12 +25,14 @@ Vite は `/auth` と `/graphql` を API に転送する。
 - `name` は `crm` です。SDK は Cookie 名の `crm_session` と `crm_flow`、JWT の種類と宛先、Worker 名の `crm-worker` にこの値を使います。
 - `auth.provider` は `oidc` を指定します。`auth.userProfile` は `crm.users` の `issuer` と `subject` を ID トークンの `iss` と `sub` に、`active` を有効フラグに対応付けます。未登録時の表示は `auth.registrationMessage` で変更できます。
 - `role.via` は Drizzle のプロパティ名 `roleId` です。SDK は外部キーから `roles.id` を特定し、`role.field` に指定した `roles.code` を読みます。API、Worker、seed、ユーザー登録で同じ定義を使います。API はリクエストごとに発行元、内部 ID、有効状態、ロールを確認します。
-- `graphql.schema` は `crm`、`graphql.dbRole` は `app_user` です。[公開設定](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/exposedTablesPlugin.ts) は `graphql.expose` に指定したテーブルだけを自動 CRUD の対象にします。API とスキーマ出力は同じ設定を使います。
+- [felix.config.ts](../apps/api/felix.config.ts) の `export const db = pgSchema("crm")` が PostgreSQL の名前空間を定義します。[各テーブル](../apps/api/src/db/tables/) はこの `db` を import し、`db.table(...)` で定義します。認証用のテーブルも同じ名前空間に属します。既存の名前空間を変更する場合は、[請求書の RLS](../apps/api/src/db/tables/invoices.ts) にある `crm.customers` の参照も更新し、既存データを引き継ぐ移行 SQL を用意してください。
+- `graphql.schema` は `db.schemaName`、`graphql.dbRole` は `app_user` です。[公開設定](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/exposedTablesPlugin.ts) は `graphql.expose` に指定したテーブルだけを自動 CRUD の対象にします。API とスキーマ出力は同じ設定を使います。
 - `graphql.resolvers` は設定ファイルからの相対パスで指定します。API 起動時とスキーマ出力時に、SDK が各ファイルの default または末尾が `Plugin` の export を登録します。重複パス、型宣言、`.test.ts`、`.spec.ts` は除外します。各パターンに一致するファイルがない場合やプラグインのないファイルがある場合はエラーになります。補助関数は対象外に置きます。`graphql.plugins` も併用できます。
-- [顧客](../apps/api/src/db/customers.ts) と [請求書](../apps/api/src/db/invoices.ts) の各ファイルで、テーブルと一緒に [definePermissions](https://github.com/felix-platform/felix/blob/v0.21.0/packages/sdk/permissions.ts) を定義します。追加設定に `...permissions.policies(t)` を渡すと、Drizzle が RLS の移行 SQL を生成し、SDK が API 起動時とスキーマ出力時に同じ定義を検出します。権限変数の export や個別のパス指定は不要です。
+- [顧客](../apps/api/src/db/tables/customers.ts) と [請求書](../apps/api/src/db/tables/invoices.ts) の各ファイルで、テーブルと一緒に [definePermissions](https://github.com/felix-platform/felix/blob/v0.21.0/packages/sdk/permissions.ts) を定義します。追加設定に `...permissions.policies(t)` を渡すと、Drizzle が RLS の移行 SQL を生成し、SDK が API 起動時とスキーマ出力時に同じ定義を検出します。権限変数の export や個別のパス指定は不要です。
 - `scope.using` が全操作の行範囲です。省略した操作には追加制限が付きません。`insert.withCheck` は登録値、`update.using` は更新前、`update.withCheck` は通常の更新後、`delete.using` は削除前を検査します。更新・削除の条件が対応する `viewerCanUpdate` と `viewerCanDelete` になります。
 - `update.actions.Approve` では、更新前の条件と `allow` の両方が真なら `viewerCanApprove` が真になります。RLS は通常の更新後条件、または `allow` とアクションの `withCheck` を満たす行を許可します。承認の場合は承認者の一致と承認日時も検査します。
-- `npm run generate` と `npm run migrate` は Drizzle Kit に `--config=felix.config.ts` を渡します。`db` には `dialect`（postgresql）、`schema`（テーブル定義ファイル）、`out`（移行 SQL の出力先）、`dbCredentials.url`（接続先）を明示します。API・Worker・DB 操作用スクリプトもこの接続先を共有します。`graphql.schema` は GraphQL に公開する PostgreSQL スキーマ名です。GraphQL の自動 CRUD は移行済みの PostgreSQL スキーマから生成されます。
+- `db.schema` は Drizzle Kit と SDK が読むファイルの一覧です。`./felix.config.ts` から名前空間の定義を、`./src/db/tables/*.ts` からテーブル定義を読み込みます。データを書き込む [scripts/](../apps/api/src/db/scripts/) は読み込み対象から外します。
+- `npm run generate` と `npm run migrate` は Drizzle Kit に `--config=felix.config.ts` を渡します。`db` には `dialect`（postgresql）、`out`（移行 SQL の出力先）、`dbCredentials.url`（接続先）も明示します。API・Worker・DB 操作用スクリプトもこの接続先を共有します。GraphQL の自動 CRUD は移行済みの PostgreSQL スキーマから生成されます。
 - `npm start` は [共通サーバー](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/httpServer.ts) に認証とエンジンを渡します。`PORT` を設定すると `server.port` より優先されます。
 - `npm run codegen` は `felix codegen` を呼び出します。SDK が PostGraphile の `exportSchemaSDLPath` に `apps/web/schema.graphql` の絶対パスを指定し、書き込み完了後に GraphQL Code Generator を実行します。認証、HTTP サーバー、DBOSClient は起動しません。
 
@@ -38,7 +40,7 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 [IdP の設定と利用者登録](../README.md#felix-idp-の接続設定)を済ませる。API は state・nonce・PKCE verifier を暗号化した HttpOnly Cookie に10分間保存し、ID トークンの署名・issuer・audience・nonce を検証する。照合後の CRM ユーザーIDを有効期限1時間の署名付き JWT に入れ、HttpOnly Cookie で返す。署名と暗号化の鍵は SESSION_SECRET から用途別に導出する。ログアウトは Cookie を削除し、発行済み JWT の失効リストは持たない。
 
-[users.ts](../apps/api/src/db/users.ts) の `role_id` は [roles.ts](../apps/api/src/db/roles.ts) の主キーを参照する。API はリクエストごとに、Worker は業務データを読むトランザクションごとにロールを結合し、`roles.code` を `app.user_role` に設定する。承認は ADMIN のみ。新規ロールには承認権限が付かない。
+[users.ts](../apps/api/src/db/tables/users.ts) の `role_id` は [roles.ts](../apps/api/src/db/tables/roles.ts) の主キーを参照する。API はリクエストごとに、Worker は業務データを読むトランザクションごとにロールを結合し、`roles.code` を `app.user_role` に設定する。承認は ADMIN のみ。新規ロールには承認権限が付かない。
 
 `crm.users` と `crm.roles` は `graphql.expose` に含めない。[初期SQL](../apps/api/migrations/0000_init.sql) でも `REVOKE` と `@behavior -*` を設定している。認証用情報の参照にはサーバーの接続ロールを使う。
 
@@ -46,11 +48,11 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 | やりたいこと | 最初に開くファイル | 何を決めるか |
 |---|---|---|
-| 顧客・請求書の項目を変える | [customers.ts](../apps/api/src/db/customers.ts)・[invoices.ts](../apps/api/src/db/invoices.ts) | 型、必須、既定値、外部キー、制約、適用するポリシー |
-| 見える行や更新条件を変える | [テーブル別の権限設定](../apps/api/src/db/) | 担当者照合、承認前後の書き込み条件 |
+| 顧客・請求書の項目を変える | [customers.ts](../apps/api/src/db/tables/customers.ts)・[invoices.ts](../apps/api/src/db/tables/invoices.ts) | 型、必須、既定値、外部キー、制約、適用するポリシー |
+| 見える行や更新条件を変える | [テーブル別の権限設定](../apps/api/src/db/tables/) | 担当者照合、承認前後の書き込み条件 |
 | DB に変更を配る | [apps/api/felix.config.ts](../apps/api/felix.config.ts)・[apps/api/migrations/](../apps/api/migrations/) | スキーマの読み込み元、移行 SQL、ロールや権限の変更 |
 | API の公開範囲・リクエストの実行者を変える | [felix.config.ts](../apps/api/felix.config.ts) | 公開するテーブル、DB ロール、ユーザーの照合方法、プラグイン登録 |
-| 操作権限を GraphQL に公開する | [請求書の権限定義](../apps/api/src/db/invoices.ts)・[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) | 更新・削除・追加アクションから操作権限を生成する |
+| 操作権限を GraphQL に公開する | [請求書の権限定義](../apps/api/src/db/tables/invoices.ts)・[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) | 更新・削除・追加アクションから操作権限を生成する |
 | 集計などの独自 Query を作る | [invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts)・[追加手順](steps.md#集計用の-query-を追加する) | 読み取り専用の Drizzle と実行ユーザーを使った集計 |
 | 承認などの業務操作を作る | [approveInvoice.ts](../apps/api/src/resolvers/approveInvoice.ts) | Mutation の入出力、同時更新の検知、更新処理 |
 | 画面・ナビを増やす | [main.tsx](../apps/web/src/main.tsx)・[Layout.tsx](../apps/web/src/Layout.tsx) | URL、画面登録、共通レイアウト、担当者選択 |
@@ -68,7 +70,7 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 - **既存DB**　旧 0005 までの適用状況によって手順が変わるため、[適用済みの版ごとの手順](../README.md#初期化と既存dbの扱い)を確認する。
 - **新規テーブル**　同じロールで作る `crm` のテーブルには `app_user` の CRUD 権限が自動付与される。自動 CRUD を GraphQL に公開する場合は `graphql.expose` に追加する。列を制限する場合は同じ移行でテーブル単位の対象権限を REVOKE してから、許可列だけに GRANT する。既存の `crm.invoices` は列単位のまま維持する。
-- **次の変更**　[スキーマ定義](../apps/api/src/db/) や [RLS の定義](../apps/api/src/db/invoices.ts) を変更し、以下の手順で差分を追加する。Drizzle の [meta](../apps/api/migrations/meta/) には差分比較用のスナップショットと移行順を記録する `_journal.json` がある。どちらも SQL と一緒に Git で管理する。
+- **次の変更**　[テーブル定義](../apps/api/src/db/tables/) や [RLS の定義](../apps/api/src/db/tables/invoices.ts) を変更し、以下の手順で差分を追加する。Drizzle の [meta](../apps/api/migrations/meta/) には差分比較用のスナップショットと移行順を記録する `_journal.json` がある。どちらも SQL と一緒に Git で管理する。
 
 ### 変更を反映するコマンド
 
@@ -119,11 +121,11 @@ Resolver は `byCustomer` で顧客ごとの件数と金額を合算し、承認
 | `viewerCanDelete` | 承認日時が未設定 |
 | `viewerCanApprove` | 承認日時と承認者がともに未設定で、実行者が ADMIN |
 
-他の担当者の行は既存の RLS で取得対象から外れる。[権限定義](../apps/api/src/db/invoices.ts) を Drizzle が移行 SQL の生成時に使い、[createViewerPlugin](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) が取得 SQL の組み立てに使う。DB のポリシーを直接変更しても API の式は変わらない。権限の変更は共通定義を編集し、`npm run generate`、SQL の確認、`npm run migrate`、API 再起動の順に反映する。取得後に状態が変わる場合もあるので、更新時は RLS が再判定する。
+他の担当者の行は既存の RLS で取得対象から外れる。[権限定義](../apps/api/src/db/tables/invoices.ts) を Drizzle が移行 SQL の生成時に使い、[createViewerPlugin](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) が取得 SQL の組み立てに使う。DB のポリシーを直接変更しても API の式は変わらない。権限の変更は共通定義を編集し、`npm run generate`、SQL の確認、`npm run migrate`、API 再起動の順に反映する。取得後に状態が変わる場合もあるので、更新時は RLS が再判定する。
 
 ### 「承認する」を押す
 
-[承認 Mutation](../apps/api/src/resolvers/approveInvoice.ts) は `input` と `returns` に [invoices](../apps/api/src/db/invoices.ts) の列を直接指定する。SDK が [列の型と必須指定](https://github.com/felix-platform/felix/blob/v0.21.0/packages/sdk/fields.ts) を読み取る。`id` は入力の `rowId` では `UUID!`、結果の `invoiceId` では承認できなかったときに `null` を返すため `nullable(invoices.id)` で `UUID` にする。`success` は処理結果なので `"Boolean!"` と明記する。
+[承認 Mutation](../apps/api/src/resolvers/approveInvoice.ts) は `input` と `returns` に [invoices](../apps/api/src/db/tables/invoices.ts) の列を直接指定する。SDK が [列の型と必須指定](https://github.com/felix-platform/felix/blob/v0.21.0/packages/sdk/fields.ts) を読み取る。`id` は入力の `rowId` では `UUID!`、結果の `invoiceId` では承認できなかったときに `null` を返すため `nullable(invoices.id)` で `UUID` にする。`success` は処理結果なので `"Boolean!"` と明記する。
 
 1. [詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanApprove` が真のときに承認ボタンを表示する。[approve.graphql](../apps/web/src/features/invoices/detail/approve.graphql) が確認時の ID、顧客ID、金額、件名、発行日を送る。
 2. [Resolver](../apps/api/src/resolvers/approveInvoice.ts) は [defineMutation](https://github.com/felix-platform/felix/blob/v0.21.0/packages/sdk/mutation.ts) から渡される `ctx.db` を使う。SDK は PostGraphile のトランザクション内で `drizzle(tx.rawClient)` を作り、`ctx.enqueue()` にも同じ接続を使う。Resolver で別の接続やトランザクションを作る必要はない。

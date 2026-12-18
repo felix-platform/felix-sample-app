@@ -4,7 +4,7 @@
 
 [開発手順｜請求書に備考を追加する](docs/steps.md) ・ [責務の早見表と処理の流れ](docs/development.md)
 
-顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で実装しています。Drizzle で顧客と請求書を1回だけ `LEFT JOIN` し、顧客別・承認状態別に件数と金額を集計します。Resolver が顧客ごとに1件にまとめた結果を、一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `graphql.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) が [請求書テーブル](apps/api/src/db/invoices.ts) に付けた `definePermissions` のルールを自動検出して `viewerCan...` フィールドを生成します。
+顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で実装しています。Drizzle で顧客と請求書を1回だけ `LEFT JOIN` し、顧客別・承認状態別に件数と金額を集計します。Resolver が顧客ごとに1件にまとめた結果を、一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `graphql.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) が [請求書テーブル](apps/api/src/db/tables/invoices.ts) に付けた `definePermissions` のルールを自動検出して `viewerCan...` フィールドを生成します。
 
 **認証**　[Felix IdP](https://github.com/felix-platform/felix-idp) の OIDC 認可コードフローと PKCE を使います。CRM に登録済みのユーザーだけがアクセスできます。
 
@@ -55,7 +55,9 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 | [apps/web](apps/web) | React・Vite、Astryx・Tailwind CSS、TanStack Router・Query、GraphQL 操作と型生成 |
 | [apps/api](apps/api) | 認証とエンジンの設定、API の起動、顧客別の請求書集計と承認 |
 | [apps/api/src/workflows](apps/api/src/workflows) | Workflow の実装と API・Worker 共通のキュー名、処理名、入出力型 |
-| [apps/api/src/db](apps/api/src/db) | API と Worker が共有するテーブル定義と DB 操作 |
+| [apps/api/felix.config.ts](apps/api/felix.config.ts) | PostgreSQL の名前空間、DB 接続、認証、GraphQL、Worker の設定 |
+| [apps/api/src/db/tables](apps/api/src/db/tables) | API と Worker が共有するテーブル定義、外部キー、RLS |
+| [apps/api/src/db/scripts](apps/api/src/db/scripts) | デモデータの投入とユーザー登録 |
 
 既存のチェックアウトを更新した場合も、最初に `npm ci` を実行してワークスペースをリンクしてください。旧版から更新する場合は、移行前に[既存DBの扱い](#初期化と既存dbの扱い)を確認してください。
 
@@ -111,7 +113,7 @@ npm run seed
 
 既存DBでも API 更新前に `npm run migrate` を実行してください。Drizzle の適用後に [dbos.ts](https://github.com/felix-platform/felix/blob/v0.21.0/packages/sdk/dbos.ts) が DBOS の管理テーブルを準備し、承認時のキュー登録に必要な列権限を `app_user` に付与します。
 
-- [apps/api/src/db/](apps/api/src/db/) でテーブルと行単位のポリシーを同じファイルに定義します。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/migrations/0000_init.sql) にロールの作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
+- [felix.config.ts](apps/api/felix.config.ts) で `export const db = pgSchema("crm")` と名前空間を定義します。[apps/api/src/db/tables/](apps/api/src/db/tables/) では `db.table(...)` と行単位のポリシーを同じファイルに書きます。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/migrations/0000_init.sql) にロールの作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
 - [共通サーバー](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/httpServer.ts) で Origin とセッションを検証し、[felix.config.ts](apps/api/felix.config.ts) の `graphql.expose` で `crm` 内の `customers` と `invoices` だけを自動 CRUD の対象にします。新しいテーブルは [公開リストに追加](docs/steps.md#新しいテーブルを追加する) するまで対象外です。`graphql.dbRole` は `app_user`、`app.owner` は登録したユーザー ID、`app.user_role` は `ADMIN` または `MEMBER` です。
 - [React 画面](apps/web/src/features) は Tailwind CSS と TanStack Router を使用。会社名から顧客詳細（`/customers/$id`）を開けます。
 - [TanStack Query](apps/web/src/shared/queries.ts) は担当者別に GraphQL の取得結果をキャッシュします。変更時は `["crm", owner]` で始まるキーをまとめて無効化し、表示中のデータを再取得します。
@@ -156,7 +158,7 @@ npm run build
 
 既存環境では `npm run migrate` 後にサーバーを再起動してください。佐藤の青葉商事の「2件 / 110,000円」を開くと、発行日・件名・金額が見えます。[請求書一覧](http://127.0.0.1:5173/invoices)では件名・請求先で検索できます。件名から詳細を開いて編集・削除できます。新規登録は一覧と顧客詳細の両方から可能です。金額は正の整数（円）です。請求書がある顧客の削除は外部キーで制限します。
 
-[請求書定義](apps/api/src/db/invoices.ts) の `customer_id` が [顧客](apps/api/src/db/customers.ts) の `id` を参照します。顧客詳細では、PostGraphile が外部キーから生成した `invoicesByCustomerId` で明細を、[defineQuery で実装した集計](apps/api/src/resolvers/invoiceStats.ts) で合計と承認済みの内訳を取得します。次の例では `rowId` に顧客の UUID を渡します。集計結果は常に配列で、顧客を指定した場合は最大1件です。
+[請求書定義](apps/api/src/db/tables/invoices.ts) の `customer_id` が [顧客](apps/api/src/db/tables/customers.ts) の `id` を参照します。顧客詳細では、PostGraphile が外部キーから生成した `invoicesByCustomerId` で明細を、[defineQuery で実装した集計](apps/api/src/resolvers/invoiceStats.ts) で合計と承認済みの内訳を取得します。次の例では `rowId` に顧客の UUID を渡します。集計結果は常に配列で、顧客を指定した場合は最大1件です。
 
 ```graphql
 query CustomerInvoicesAndStats($rowId: UUID!) {
@@ -182,7 +184,7 @@ query CustomerInvoicesAndStats($rowId: UUID!) {
 
 請求書に担当者のコピーは持たせず、顧客の RLS で見える行に紐づく請求書だけを読み書きできます。
 
-[請求書詳細](apps/web/src/features/invoices/detail/query.graphql)では GraphQL の `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` で編集・削除・承認ボタンを出し分けます。[definePermissions による請求書の権限定義](apps/api/src/db/invoices.ts) を移行SQLの生成時と [GraphQL の取得SQLの組み立て時](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) に使います。権限条件を変更したときは、DB への移行適用と API 再起動の両方が必要です。[表示と RLS の共通ルール](docs/development.md#操作ボタンの表示を変更する) を参照してください。
+[請求書詳細](apps/web/src/features/invoices/detail/query.graphql)では GraphQL の `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` で編集・削除・承認ボタンを出し分けます。[definePermissions による請求書の権限定義](apps/api/src/db/tables/invoices.ts) を移行SQLの生成時と [GraphQL の取得SQLの組み立て時](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) に使います。権限条件を変更したときは、DB への移行適用と API 再起動の両方が必要です。[表示と RLS の共通ルール](docs/development.md#操作ボタンの表示を変更する) を参照してください。
 
 ### 画面を追加するときの配置
 
@@ -196,8 +198,8 @@ query CustomerInvoicesAndStats($rowId: UUID!) {
 ADMIN（例では佐藤）で請求書詳細を開き、「承認する」から内容を確認します。承認は取り消せないため、繰り返し試す場合は新規請求書で実行してください。MEMBER（例では伊藤）には承認権限がありません。両者とも他の担当者の請求書にはアクセスできません。
 
 - 通常の CRUD と承認は同じ DB ロール `app_user` で実行します。[承認ポリシー](apps/api/migrations/0000_init.sql) は `npm run migrate` で適用します。
-- [カスタムMutation](apps/api/src/resolvers/approveInvoice.ts) は `input` と `returns` に [Drizzle の列](apps/api/src/db/invoices.ts) を直接指定します。更新対象は確認内容と一致する未承認の行です。
-- [RLS](apps/api/src/db/invoices.ts) は担当顧客の未承認分だけ更新を許可します。承認する場合は実行者が ADMIN で、承認者が実行者と一致し、承認日時が入っていることを検査します。承認後は請求書の更新・削除を拒否します。
+- [カスタムMutation](apps/api/src/resolvers/approveInvoice.ts) は `input` と `returns` に [Drizzle の列](apps/api/src/db/tables/invoices.ts) を直接指定します。更新対象は確認内容と一致する未承認の行です。
+- [RLS](apps/api/src/db/tables/invoices.ts) は担当顧客の未承認分だけ更新を許可します。承認する場合は実行者が ADMIN で、承認者が実行者と一致し、承認日時が入っていることを検査します。承認後は請求書の更新・削除を拒否します。
 - 通常の GraphQL 登録・更新からは [PostGraphile の列設定](apps/api/migrations/0000_init.sql) で承認列を除外しています。直接 SQL を実行できる場合は担当者設定を変更できるため、クライアントに DB 接続を渡さないでください。
 
 [承認操作](apps/web/src/features/invoices/detail/approve.graphql) の戻り値は `ApproveInvoiceResult!` です。以前の Boolean 版を使うクライアントも、次のように取得したい項目を指定してください。

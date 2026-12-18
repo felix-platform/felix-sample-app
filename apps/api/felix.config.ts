@@ -1,10 +1,13 @@
 import { defineConfig } from "@felix/sdk";
+import { pgSchema } from "drizzle-orm/pg-core";
+
+export const db = pgSchema("crm");
 
 export default defineConfig({
   name: "crm",
   db: {
     dialect: "postgresql",
-    schema: ["./src/db/*.ts"],
+    schema: ["./felix.config.ts", "./src/db/tables/*.ts"],
     out: "./migrations",
     dbCredentials: { url: process.env.DATABASE_URL! },
   },
@@ -18,7 +21,7 @@ export default defineConfig({
     },
   },
   graphql: {
-    schema: "crm",
+    schema: db.schemaName,
     dbRole: "app_user",
     expose: ["customers", "invoices"],
     resolvers: ["./src/resolvers/**/*.ts"],

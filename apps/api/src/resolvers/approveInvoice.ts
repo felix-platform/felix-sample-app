@@ -1,6 +1,6 @@
 import { defineMutation, nullable } from "@felix/sdk";
 import { and, eq, isNull } from "drizzle-orm";
-import { invoices } from "../db/invoices.ts";
+import { invoices } from "../db/tables/invoices.ts";
 import { prepareInvoice } from "../workflows/invoices/prepareInvoice.ts";
 
 const notApproved = {

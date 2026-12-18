@@ -9,7 +9,7 @@ import {
   check,
   index,
 } from "drizzle-orm/pg-core";
-import { crm } from "./schema.ts";
+import { db } from "../../../felix.config.ts";
 import { customers } from "./customers.ts";
 
 const permissions = definePermissions({
@@ -41,7 +41,7 @@ const permissions = definePermissions({
   },
 });
 
-export const invoices = crm.table(
+export const invoices = db.table(
   "invoices",
   {
     id: uuid().primaryKey().defaultRandom(),

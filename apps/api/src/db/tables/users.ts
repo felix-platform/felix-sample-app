@@ -1,9 +1,10 @@
 import { text, boolean, unique, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-import { crm } from "./schema.ts";
+import { db } from "../../../felix.config.ts";
 import { roles } from "./roles.ts";
-export const users = crm.table(
+
+export const users = db.table(
   "users",
   {
     id: text()

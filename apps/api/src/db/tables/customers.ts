@@ -2,7 +2,7 @@ import { definePermissions } from "@felix/sdk";
 import { sql } from "drizzle-orm";
 import { text, uuid, check } from "drizzle-orm/pg-core";
 
-import { crm } from "./schema.ts";
+import { db } from "../../../felix.config.ts";
 import { users } from "./users.ts";
 
 const permissions = definePermissions({
@@ -12,7 +12,7 @@ const permissions = definePermissions({
   }),
 });
 
-export const customers = crm.table(
+export const customers = db.table(
   "customers",
   {
     id: uuid().primaryKey().defaultRandom(),

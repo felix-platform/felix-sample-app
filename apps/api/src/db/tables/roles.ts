@@ -1,7 +1,7 @@
 import { text, uuid } from "drizzle-orm/pg-core";
-import { crm } from "./schema.ts";
+import { db } from "../../../felix.config.ts";
 
-export const roles = crm.table("roles", {
+export const roles = db.table("roles", {
   id: uuid().primaryKey().defaultRandom(),
   code: text().notNull().unique(),
 });

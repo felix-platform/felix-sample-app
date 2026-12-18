@@ -16,7 +16,7 @@
 
 ## 1　DBに何を保存するか決める
 
-[apps/api/src/db/invoices.ts](../apps/api/src/db/invoices.ts) の `title` の次に1行追加する。
+[apps/api/src/db/tables/invoices.ts](../apps/api/src/db/tables/invoices.ts) の `title` の次に1行追加する。
 
 ```diff
  title: text().notNull(),
@@ -161,22 +161,22 @@ git diff --check
 
 ### 新しいテーブルを追加する
 
-1. [invoices.ts](../apps/api/src/db/invoices.ts) を参考に `apps/api/src/db/` にファイルを作り、`crm.table` で主キー、列、制約、外部キーを定義する。
+1. [invoices.ts](../apps/api/src/db/tables/invoices.ts) を参考に [apps/api/src/db/tables/](../apps/api/src/db/tables/) にファイルを作る。`import { db } from "../../../felix.config.ts";` で共通の名前空間を読み込み、`db.table(...)` で主キー、列、制約、外部キーを定義する。
 2. 顧客に紐づく例では `customerId: uuid("customer_id").notNull().references(() => customers.id)` と書く。移行・再起動後、両テーブルを公開すると子から顧客を取得できる。顧客から子一覧も取得する場合は外部キー列にインデックスを設定する。実際の名前は起動中の API の GraphQL スキーマで確認する。
-3. [顧客の例](../apps/api/src/db/customers.ts) に沿って、手順1のテーブルと同じファイルに `const permissions = definePermissions(...)` を書く。物理テーブル名を `table` に指定し、Drizzle テーブルの追加設定に `...permissions.policies(t)` を渡す。SDK が権限定義を自動検出するため、テーブルだけを export すればよい。`npm run generate` 後、SQL に RLS の有効化とポリシーが揃っているか確認する。同じ移行ロールが `crm` に作成する通常のテーブルには CRUD が自動付与されるため、個別の `GRANT` は不要。列制限が必要な場合はテーブル単位の権限を取り消してから許可列を指定する。外部キーだけでは担当者制限は付かない。
+3. [顧客の例](../apps/api/src/db/tables/customers.ts) に沿って、手順1のテーブルと同じファイルに `const permissions = definePermissions(...)` を書く。物理テーブル名を `table` に指定し、Drizzle テーブルの追加設定に `...permissions.policies(t)` を渡す。SDK が権限定義を自動検出するため、テーブルだけを export すればよい。`npm run generate` 後、SQL に RLS の有効化とポリシーが揃っているか確認する。同じ移行ロールが `crm` に作成する通常のテーブルには CRUD が自動付与されるため、個別の `GRANT` は不要。列制限が必要な場合はテーブル単位の権限を取り消してから許可列を指定する。外部キーだけでは担当者制限は付かない。
 4. 自動 CRUD が必要なら [felix.config.ts](../apps/api/felix.config.ts) の `graphql.expose` に物理テーブル名を追加する。例えば見積書なら `expose: ["customers", "invoices", "quotes"]` とする。内部専用テーブルは含めない。公開設定で DB の権限や RLS は変わらない。
 5. `npm run migrate` 後に API を再起動し、`npm run codegen` でスキーマと型を更新する。`apps/web/schema.graphql` の Query、Mutation、関連フィールドを確認して画面を更新する。別担当者の親IDを指定した登録や付け替えも拒否されることをテストする。
 
 ### 請求書の操作権限を変更する
 
-1. [invoices.ts](../apps/api/src/db/invoices.ts) の `rules` を編集する。たとえば承認者を変える場合は、`viewerCanApprove` と更新後の検査に共通の `update.actions.Approve.allow` を変更する。
-2. `npm run generate` で [definePermissions の設定](../apps/api/src/db/invoices.ts) から生成されたポリシーの差分を確認する。手順3に沿って移行し、API を再起動する。
+1. [invoices.ts](../apps/api/src/db/tables/invoices.ts) の `rules` を編集する。たとえば承認者を変える場合は、`viewerCanApprove` と更新後の検査に共通の `update.actions.Approve.allow` を変更する。
+2. `npm run generate` で [definePermissions の設定](../apps/api/src/db/tables/invoices.ts) から生成されたポリシーの差分を確認する。手順3に沿って移行し、API を再起動する。
 3. [viewerPermissionsPlugin.ts](https://github.com/felix-platform/felix/blob/v0.21.0/packages/engine/viewerPermissionsPlugin.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
 4. 画面を再読み込みして表示を確認する。権限のない担当者で承認 Mutation を直接呼び出し、`success` が `false`、ほかの3項目が `null` で、請求書が未承認のままか確認する。
 
 ### 新しい viewerCan フィールドを追加する
 
-1. [請求書の例](../apps/api/src/db/invoices.ts) に沿って `update.actions` に英大文字で始まる操作名を追加する。`Approve` なら `viewerCanApprove` が生成される。`allow` はログインユーザーの条件、`withCheck` は更新後の行の条件とする。
+1. [請求書の例](../apps/api/src/db/tables/invoices.ts) に沿って `update.actions` に英大文字で始まる操作名を追加する。`Approve` なら `viewerCanApprove` が生成される。`allow` はログインユーザーの条件、`withCheck` は更新後の行の条件とする。
 2. 追加した操作は RLS でも更新を許可するため、表示だけの目的では使わない。`npm run generate` で SQL を確認し、`npm run migrate` の後に API を再起動する。
 3. 対象画面の Query にフィールドを追加し、`npm run codegen` を実行する。権限のない利用者の更新が DB で拒否されることも確認する。
 
@@ -192,11 +192,11 @@ git diff --check
 
 ### 承認のような業務操作を追加する
 
-`defineMutation` の `input` と `returns` に [請求書の列](../apps/api/src/db/invoices.ts) を直接指定する。たとえば、[承認処理](../apps/api/src/resolvers/approveInvoice.ts) では以下のように型を定義する。
+`defineMutation` の `input` と `returns` に [請求書の列](../apps/api/src/db/tables/invoices.ts) を直接指定する。たとえば、[承認処理](../apps/api/src/resolvers/approveInvoice.ts) では以下のように型を定義する。
 
 ```typescript
 import { nullable } from "@felix/sdk";
-import { invoices } from "../db/invoices.ts";
+import { invoices } from "../db/tables/invoices.ts";
 
 const input = {
   rowId: invoices.id,
