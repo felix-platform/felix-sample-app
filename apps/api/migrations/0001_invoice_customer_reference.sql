@@ -1,0 +1,1 @@
+ALTER POLICY "own_invoices" ON "crm"."invoices" TO public USING (exists (select 1 from "crm"."customers" c where c.id = "crm"."invoices"."customer_id")) WITH CHECK (exists (select 1 from "crm"."customers" c where c.id = "crm"."invoices"."customer_id"));
