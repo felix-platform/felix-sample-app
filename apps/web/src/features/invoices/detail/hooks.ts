@@ -1,5 +1,5 @@
-import { queryFor, invalidateCrmQueries } from "../../../shared/queries";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCrmQuery, useInvalidateCrmQueries } from "../../../shared/queries";
+import { useMutation } from "@tanstack/react-query";
 import {
   InvoiceDetailDocument,
   ApproveInvoiceDocument,
@@ -7,20 +7,16 @@ import {
 } from "../../../generated/graphql";
 import { api } from "../../../shared/graphql";
 
-export function useInvoice(owner: string, rowId: string) {
-  return useQuery(
-    queryFor(
-      "invoices",
-      owner,
-      InvoiceDetailDocument,
-      { rowId },
-      ({ invoiceByRowId }) => invoiceByRowId,
-    ),
+export function useInvoice(rowId: string) {
+  return useCrmQuery(
+    InvoiceDetailDocument,
+    { rowId },
+    ({ invoiceByRowId }) => invoiceByRowId,
   );
 }
 
-export function useApproveInvoice(owner: string) {
-  const client = useQueryClient();
+export function useApproveInvoice() {
+  const invalidate = useInvalidateCrmQueries();
   return useMutation({
     mutationFn: async (input: ApproveInvoiceInput) => {
       const { approveInvoice: result } = await api.request(
@@ -37,7 +33,7 @@ export function useApproveInvoice(owner: string) {
       return result;
     },
     onSettled: (result) => {
-      const refresh = invalidateCrmQueries(client, owner);
+      const refresh = invalidate();
       if (!result) return refresh;
     },
   });

@@ -1,7 +1,6 @@
 query Customers {
   allCustomers {
     nodes {
-      rowId
       ...CustomerEditorFields
     }
   }

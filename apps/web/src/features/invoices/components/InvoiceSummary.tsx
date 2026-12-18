@@ -9,7 +9,7 @@ export function InvoiceSummary({ items }: { items: InvoiceSummaryFragment[] }) {
         .toSorted((a, b) => b.issuedOn.localeCompare(a.issuedOn))
         .map((i) => (
           <li
-            key={i.id}
+            key={i.rowId}
             className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3"
           >
             <div className="min-w-0 break-words">

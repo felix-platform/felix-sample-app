@@ -1,16 +1,15 @@
 import { InvoiceEditor } from "../../invoices/components/InvoiceEditor";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { Link, Card, Heading, Button } from "../../../shared/ui";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { useParams } from "@tanstack/react-router";
 import { InvoiceStats } from "./InvoiceStats";
 import { useCustomer } from "./hooks";
-import { Owner } from "../../../shared/owner";
 import { InvoiceSummary } from "../../invoices/components/InvoiceSummary";
 export function CustomerDetail() {
   const [adding, setAdding] = useState(false);
   const { id } = useParams({ from: "/customers/$id" });
-  const { data: r, isPending, error } = useCustomer(useContext(Owner), id);
+  const { data: r, isPending, error } = useCustomer(id);
   return (
     <>
       <Link to="/">← 顧客一覧</Link>

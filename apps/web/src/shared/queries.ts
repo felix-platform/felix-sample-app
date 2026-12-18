@@ -1,22 +1,20 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
 import { getOperationAST } from "graphql";
+import { useContext } from "react";
+import { Owner } from "./owner";
 import { api } from "./graphql.ts";
 
-const resources = ["customers", "invoices"] as const;
-type Resource = (typeof resources)[number];
-
-export function queryFor<T, V extends Record<string, unknown>, Result>(
-  resource: Resource,
-  owner: string,
+export function useCrmQuery<T, V extends Record<string, unknown>, Result>(
   document: TypedDocumentNode<T, V>,
   variables: NoInfer<V>,
   read: (data: T) => Result,
 ) {
+  const owner = useContext(Owner);
   const name = getOperationAST(document)?.name?.value;
   if (!name) throw Error("GraphQL の操作名が必要です");
-  return queryOptions({
-    queryKey: [resource, owner, name, variables],
+  return useQuery({
+    queryKey: ["crm", owner, name, variables],
     queryFn: async ({ signal }) => {
       const data = await api.request<T, Record<string, unknown>>({
         document,
@@ -36,10 +34,8 @@ export function listNodes<T>(
   return connection.nodes.filter((row) => row !== null);
 }
 
-export async function invalidateCrmQueries(client: QueryClient, owner: string) {
-  await Promise.all(
-    resources.map((resource) =>
-      client.invalidateQueries({ queryKey: [resource, owner] }),
-    ),
-  );
+export function useInvalidateCrmQueries() {
+  const owner = useContext(Owner);
+  const client = useQueryClient();
+  return () => client.invalidateQueries({ queryKey: ["crm", owner] });
 }

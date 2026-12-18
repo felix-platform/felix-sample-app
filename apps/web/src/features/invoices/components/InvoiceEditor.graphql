@@ -14,15 +14,17 @@ mutation CreateInvoice($input: CreateInvoiceInput!) {
     }
   }
 }
-mutation UpdateInvoice($input: UpdateInvoiceInput!) {
-  updateInvoice(input: $input) {
+mutation UpdateInvoice($input: UpdateInvoiceByRowIdInput!) {
+  updateInvoiceByRowId(input: $input) {
     invoice {
       rowId
     }
   }
 }
-mutation DeleteInvoice($input: DeleteInvoiceInput!) {
-  deleteInvoice(input: $input) {
-    deletedInvoiceId
+mutation DeleteInvoice($input: DeleteInvoiceByRowIdInput!) {
+  deleteInvoiceByRowId(input: $input) {
+    invoice {
+      rowId
+    }
   }
 }

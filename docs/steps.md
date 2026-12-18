@@ -101,7 +101,7 @@ git diff -- apps/web/src/generated/
 +<TextInput label="備考" value={memo} onChange={setMemo} />
 ```
 
-空欄は `null` を送って既存値を消す。[useInvoiceChange](../apps/web/src/features/invoices/components/hooks.ts) が新規では `invoice`、更新では `invoicePatch` に入力を渡す。保存成功後の顧客・請求書キャッシュの無効化も既存処理が担う。
+空欄は `null` を送って既存値を消す。[useInvoiceChange](../apps/web/src/features/invoices/components/hooks.ts) が新規では `invoice`、更新では `updateInvoiceByRowId` に `rowId` と `invoicePatch` を渡す。削除も `deleteInvoiceByRowId` に同じ UUID を渡す。保存成功後の顧客・請求書キャッシュの無効化も既存処理が担う。
 
 ## 6　詳細画面に表示する
 
@@ -144,15 +144,17 @@ git diff --check
 ### 新しい画面を追加する
 
 1. `apps/web/src/features/<機能>/<画面>/query.graphql` に画面固有の名前で Query を書く。顧客と請求書を一緒に表示するなら [顧客詳細の Query](../apps/web/src/features/customers/detail/query.graphql) を参考にする。
-2. DB 移行後に `npm run codegen`。生成された `...Document` を [hooks.ts](../apps/web/src/features/invoices/detail/hooks.ts) と同じ形で呼び出す。[queryFor](../apps/web/src/shared/queries.ts) に担当者と検索変数を渡す。操作名は生成された Document から取得する。
+2. DB 移行後に `npm run codegen`。[hooks.ts](../apps/web/src/features/invoices/detail/hooks.ts) と同様に、生成された Document、変数、結果を整形する関数を [useCrmQuery](../apps/web/src/shared/queries.ts) に渡す。担当者 ID は React Context から、操作名は Document から取得する。
 
    ```ts
-   return useQuery(queryFor("invoices", owner, InvoiceDetailDocument, { rowId },
+   return useCrmQuery(
+     InvoiceDetailDocument,
+     { rowId },
      ({ invoiceByRowId }) => invoiceByRowId,
-   ));
+   );
    ```
 
-   変数なしなら `{}` を渡す。同じ操作名・担当者・変数では整形後の結果が共有されるため、画面ごとの表示差分には TanStack Query の `select` を使う。保存成功時は `invalidateCrmQueries(client, owner)` を呼ぶ。承認は競合時も再取得するため `onSettled` で呼ぶ。
+   変数なしなら `{}` を渡す。同じ操作名・担当者・変数では整形後の結果が共有されるため、画面ごとの表示差分は取得後に処理する。更新用 Hook の先頭で `const invalidate = useInvalidateCrmQueries()` とし、保存成功時は `onSuccess: invalidate` を指定する。承認は競合時も再取得するため `onSettled` で `invalidate()` を呼ぶ。
 3. `page.tsx` に表示・読込中・空・失敗時の状態を書く。複数画面で共有する部品は機能内の `components/` に置く。
 4. [main.tsx](../apps/web/src/main.tsx) で `createRoute` と `root.addChildren` の両方に登録し、必要なら [Layout.tsx](../apps/web/src/Layout.tsx) にリンクを追加する。
 5. Vite の URL で新しい画面を直接開き、再読み込みする。画面のルート登録はフロント側で完結する。

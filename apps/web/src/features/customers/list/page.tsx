@@ -1,9 +1,8 @@
-import { useContext, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { pixel, proportional } from "@astryxdesign/core/Table";
 import { ListHeader, Link, Table, Button, Card } from "../../../shared/ui";
 import { CustomerEditor } from "../components/CustomerEditor";
 import { useCustomers, type Customer } from "./hooks";
-import { Owner } from "../../../shared/owner";
 import { InvoiceCell } from "./InvoiceCell";
 
 const compact = window.matchMedia("(width < 48rem)");
@@ -21,7 +20,7 @@ function companyLink(row: Customer) {
 }
 
 export function CustomerList() {
-  const { data = [], isPending, error } = useCustomers(useContext(Owner));
+  const { data = [], isPending, error } = useCustomers();
   const [query, search] = useState("");
   const [editor, edit] = useState<Customer | null | undefined>(undefined);
   const isCompact = useSyncExternalStore(subscribe, () => compact.matches);
@@ -83,7 +82,7 @@ export function CustomerList() {
         ) : (
           <Table
             data={rows}
-            idKey="id"
+            idKey="rowId"
             hasHover
             columns={[
               { key: "company", header: "会社名", renderCell: companyLink },

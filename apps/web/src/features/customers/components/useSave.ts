@@ -1,5 +1,5 @@
-import { invalidateCrmQueries } from "../../../shared/queries";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInvalidateCrmQueries } from "../../../shared/queries";
+import { useMutation } from "@tanstack/react-query";
 import { api } from "../../../shared/graphql";
 import {
   CreateCustomerDocument,
@@ -15,36 +15,36 @@ type Change =
   | ({ action: "updateCustomer" } & UpdateCustomerMutationVariables)
   | ({ action: "deleteCustomer" } & DeleteCustomerMutationVariables);
 
-export function useSave(owner: string, done: () => void) {
-  const client = useQueryClient();
+export function useSave(done: () => void) {
+  const invalidate = useInvalidateCrmQueries();
   return useMutation({
     mutationFn: async (change: Change) => {
       switch (change.action) {
         case "createCustomer":
           if (
             (await api.request(CreateCustomerDocument, { input: change.input }))
-              .createCustomer
+              .createCustomer?.customer?.rowId
           )
             return;
           break;
         case "updateCustomer":
           if (
             (await api.request(UpdateCustomerDocument, { input: change.input }))
-              .updateCustomer
+              .updateCustomerByRowId?.customer?.rowId === change.input.rowId
           )
             return;
           break;
         case "deleteCustomer":
           if (
             (await api.request(DeleteCustomerDocument, { input: change.input }))
-              .deleteCustomer
+              .deleteCustomerByRowId?.customer?.rowId === change.input.rowId
           )
             return;
       }
       throw Error("対象の顧客が見つかりません");
     },
     onSuccess: async () => {
-      await invalidateCrmQueries(client, owner);
+      await invalidate();
       done();
     },
   });

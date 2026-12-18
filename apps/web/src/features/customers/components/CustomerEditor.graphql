@@ -1,5 +1,5 @@
 fragment CustomerEditorFields on Customer {
-  id
+  rowId
   company
   contact
   email
@@ -7,18 +7,24 @@ fragment CustomerEditorFields on Customer {
 
 mutation CreateCustomer($input: CreateCustomerInput!) {
   createCustomer(input: $input) {
-    clientMutationId
+    customer {
+      rowId
+    }
   }
 }
 
-mutation UpdateCustomer($input: UpdateCustomerInput!) {
-  updateCustomer(input: $input) {
-    clientMutationId
+mutation UpdateCustomer($input: UpdateCustomerByRowIdInput!) {
+  updateCustomerByRowId(input: $input) {
+    customer {
+      rowId
+    }
   }
 }
 
-mutation DeleteCustomer($input: DeleteCustomerInput!) {
-  deleteCustomer(input: $input) {
-    clientMutationId
+mutation DeleteCustomer($input: DeleteCustomerByRowIdInput!) {
+  deleteCustomerByRowId(input: $input) {
+    customer {
+      rowId
+    }
   }
 }

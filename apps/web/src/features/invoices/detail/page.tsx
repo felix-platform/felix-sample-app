@@ -1,4 +1,4 @@
-import { useState, useContext } from "react";
+import { useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import {
@@ -9,24 +9,23 @@ import {
   Heading,
   Link,
 } from "../../../shared/ui";
-import { Owner } from "../../../shared/owner";
 import { InvoiceEditor } from "../components/InvoiceEditor";
 import { useInvoiceChange } from "../components/hooks";
+import { yen } from "../format";
 import { useInvoice, useApproveInvoice } from "./hooks";
 import type { ApproveInvoiceInput } from "../../../generated/graphql";
 
 export function InvoiceDetail() {
   const { id } = useParams({ from: "/invoices/$id" });
-  const owner = useContext(Owner);
   const navigate = useNavigate();
-  const { data: invoice, isPending, error } = useInvoice(owner, id);
+  const { data: invoice, isPending, error } = useInvoice(id);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [review, setReview] = useState<
     (ApproveInvoiceInput & { company: string }) | null
   >(null);
-  const change = useInvoiceChange(owner);
-  const approval = useApproveInvoice(owner);
+  const change = useInvoiceChange();
+  const approval = useApproveInvoice();
   const confirmed =
     approval.data?.invoiceId === invoice?.rowId ? approval.data : undefined;
   const approvalInfo = confirmed ?? invoice;
@@ -34,7 +33,7 @@ export function InvoiceDetail() {
   function remove() {
     if (invoice)
       change.mutate(
-        { action: "delete", id: invoice.id },
+        { action: "delete", rowId: invoice.rowId },
         { onSuccess: () => navigate({ to: "/invoices", replace: true }) },
       );
   }
@@ -76,9 +75,7 @@ export function InvoiceDetail() {
                 </div>
                 <div>
                   <dt className="text-slate-500 mb-2">請求金額</dt>
-                  <dd className="text-2xl font-bold">
-                    {invoice.amount.toLocaleString("ja-JP")}円
-                  </dd>
+                  <dd className="text-2xl font-bold">{yen(invoice.amount)}</dd>
                 </div>
               </dl>
               {approvalInfo?.approvedAt ? (
@@ -158,8 +155,8 @@ export function InvoiceDetail() {
                     " ／ " +
                     review.title +
                     " ／ " +
-                    review.amount.toLocaleString("ja-JP") +
-                    "円。承認後は編集・削除できません。"
+                    yen(review.amount) +
+                    "。承認後は編集・削除できません。"
                   }
                   cancelLabel="キャンセル"
                   actionLabel="承認を確定"

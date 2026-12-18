@@ -1,16 +1,12 @@
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { Owner } from "../../../shared/owner";
 import { InvoiceSummary } from "../../invoices/components/InvoiceSummary";
 import { useCustomerInvoices } from "../../invoices/components/hooks";
 import { yen } from "../../invoices/format";
 import type { Customer } from "./hooks";
 
 function Details({ customerId }: { customerId: string }) {
-  const { data, isPending, error } = useCustomerInvoices(
-    useContext(Owner),
-    customerId,
-  );
+  const { data, isPending, error } = useCustomerInvoices(customerId);
   if (isPending) return <p className="pt-3 text-sm">読み込み中…</p>;
   if (error) return <p role="alert">請求書を取得できませんでした</p>;
   if (!data.length) return <p className="pt-3 text-sm">請求書はありません</p>;
@@ -21,7 +17,7 @@ export function InvoiceCell({ stats }: Pick<Customer, "stats">) {
   const [open, setOpen] = useState(false);
   if (!stats) return "集計を取得できませんでした";
   if (!stats.invoiceCount)
-    return <span className="text-slate-500">0件 / 0円</span>;
+    return <span className="text-slate-500">0件 / {yen(0)}</span>;
   return (
     <Collapsible
       isOpen={open}

@@ -12,13 +12,13 @@ const https = existsSync(cert)
       key: readFileSync(new URL("../../.local-tls/key.pem", import.meta.url)),
     }
   : undefined;
+const api = `http://127.0.0.1:${process.env.API_PORT ?? 4080}`;
 const proxy = {
-  "/auth": `http://127.0.0.1:${process.env.API_PORT ?? 4080}`,
-  "/graphql": `http://127.0.0.1:${process.env.API_PORT ?? 4080}`,
+  "/auth": api,
+  "/graphql": api,
 };
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { host: "127.0.0.1", strictPort: true, https, proxy },
-  preview: { host: "127.0.0.1", strictPort: true, https, proxy },
 });

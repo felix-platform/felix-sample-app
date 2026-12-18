@@ -1,5 +1,4 @@
 fragment InvoiceSummary on Invoice {
-  id
   rowId
   approvedAt
   title

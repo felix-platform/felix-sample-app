@@ -94,11 +94,12 @@ Resolver は `byCustomer` で顧客ごとの件数と金額を合算し、承認
 
 - [顧客一覧](../apps/web/src/features/customers/list/query.graphql) は `allCustomers` と引数なしの `invoiceStats` を1回のリクエストにまとめる。[Hook](../apps/web/src/features/customers/list/hooks.ts) は顧客 ID で結果を対応付ける。行を開くと [CustomerInvoices](../apps/web/src/features/invoices/components/InvoiceSummary.graphql) で該当顧客の明細だけを取得する。
 - [顧客詳細](../apps/web/src/features/customers/detail/query.graphql) は `invoiceStats(input: { customerId: $rowId })` で1社に絞る。[Hook](../apps/web/src/features/customers/detail/hooks.ts) は配列の先頭を使い、対象がない場合は `null` を返す。[InvoiceStats.tsx](../apps/web/src/features/customers/detail/InvoiceStats.tsx) で全体と承認済みの差を未承認として表示する。合計は GraphQL の `Int` の上限を超えることがあるため、円単位の文字列で受け取り `BigInt` で計算する。
-- 請求書の登録・編集・削除・承認後は [invalidateCrmQueries](../apps/web/src/shared/queries.ts) で担当者の顧客・請求書キャッシュを無効化する。請求先を変えた場合は変更前後の顧客の集計が更新される。
+- 顧客・請求書の保存や削除が成功したときと、請求書の承認処理が完了したときに、[useInvalidateCrmQueries](../apps/web/src/shared/queries.ts) が返す関数を呼ぶ。`["crm", owner]` で始まるキーをまとめて無効化するため、請求先を変えた場合は変更前後の顧客の集計が更新される。別の担当者や `["session"]` のキャッシュは対象外。
+- 画面の円表示には [yen](../apps/web/src/features/invoices/format.ts) を使う。請求書一覧では、検索条件に合った行だけを `BigInt` で合計してから整形する。
 
 ### 請求書詳細を開く
 
-1. `/invoices/$id` の [page.tsx](../apps/web/src/features/invoices/detail/page.tsx) が `useInvoice(owner, rowId)` を呼ぶ。キャッシュキーは `["invoices", owner, "InvoiceDetail", { rowId }]`。同じ URL でも担当者ごとに分かれる。
+1. `/invoices/$id` の [page.tsx](../apps/web/src/features/invoices/detail/page.tsx) が URL の UUID を `useInvoice(rowId)` に渡す。`useCrmQuery` が `Owner` から担当者 ID を取得する。キャッシュキーは `["crm", owner, "InvoiceDetail", { rowId }]`。同じ URL でも担当者ごとに分かれる。
 2. [query.graphql](../apps/web/src/features/invoices/detail/query.graphql) の `invoiceByRowId` で請求書と `customerByCustomerId` を一度に要求する。逆方向は [顧客詳細](../apps/web/src/features/customers/detail/query.graphql) の `invoicesByCustomerId`。どちらも `invoices.customer_id → customers.id` の外部キーから生まれる。
 3. Hono が HttpOnly Cookie の JWT を検証し、登録済みかつ有効なユーザーを確認する。PostGraphile に `role = app_user`、`app.owner = ユーザーID`、`app.user_role = CRMロール` を渡す。
 4. `ownCustomers` が定義する RLS ポリシー `own_customers` は `customers.owner = current_setting('app.owner', true)` で絞る。`ownInvoices` が定義する `own_invoices` はその顧客が見えるかを `EXISTS` で確認する。請求書に担当者を二重保存していない。

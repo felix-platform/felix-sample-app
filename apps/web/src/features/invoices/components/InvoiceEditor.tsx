@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
@@ -10,7 +10,6 @@ import {
   TextInput,
 } from "../../../shared/ui";
 import type { InvoiceDetailQuery } from "../../../generated/graphql";
-import { Owner } from "../../../shared/owner";
 import { useInvoiceCustomers, useInvoiceChange } from "./hooks";
 
 function today() {
@@ -28,9 +27,8 @@ export function InvoiceEditor({
   customerId?: string;
   close: () => void;
 }) {
-  const owner = useContext(Owner);
-  const customers = useInvoiceCustomers(owner);
-  const change = useInvoiceChange(owner);
+  const customers = useInvoiceCustomers();
+  const change = useInvoiceChange();
   const navigate = useNavigate();
   const [customer, setCustomer] = useState(invoice?.customerId ?? customerId);
   const [title, setTitle] = useState(invoice?.title ?? "");
@@ -66,7 +64,7 @@ export function InvoiceEditor({
     };
     change.mutate(
       invoice
-        ? { action: "update", id: invoice.id, invoice: input }
+        ? { action: "update", rowId: invoice.rowId, invoice: input }
         : { action: "create", invoice: input },
       {
         onSuccess: (id) => {

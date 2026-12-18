@@ -5,10 +5,10 @@ import {
   TextInput,
   AlertDialog,
 } from "../../../shared/ui";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { useSave } from "./useSave";
 import type { CustomerEditorFieldsFragment } from "../../../generated/graphql";
-import { Owner } from "../../../shared/owner";
+
 export function CustomerEditor({
   row,
   hasInvoices,
@@ -20,7 +20,7 @@ export function CustomerEditor({
   close: () => void;
   done: () => void;
 }) {
-  const save = useSave(useContext(Owner), done);
+  const save = useSave(done);
   const [deleting, setDeleting] = useState(false);
   const [company, setCompany] = useState(row?.company ?? "");
   const [contact, setContact] = useState(row?.contact ?? "");
@@ -36,7 +36,7 @@ export function CustomerEditor({
       row
         ? {
             action: "updateCustomer",
-            input: { id: row.id, customerPatch: customer },
+            input: { rowId: row.rowId, customerPatch: customer },
           }
         : { action: "createCustomer", input: { customer } },
     );
@@ -108,7 +108,10 @@ export function CustomerEditor({
           actionLabel="削除する"
           actionVariant="destructive"
           onAction={() =>
-            save.mutate({ action: "deleteCustomer", input: { id: row.id } })
+            save.mutate({
+              action: "deleteCustomer",
+              input: { rowId: row.rowId },
+            })
           }
         />
       )}

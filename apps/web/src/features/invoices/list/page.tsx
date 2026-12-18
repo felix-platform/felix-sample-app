@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useState } from "react";
 import {
   ListHeader,
   Link,
@@ -6,11 +6,12 @@ import {
   ApprovalBadge,
   Card,
 } from "../../../shared/ui";
-import { Owner } from "../../../shared/owner";
 import { InvoiceEditor } from "../components/InvoiceEditor";
+import { yen } from "../format";
 import { useInvoices } from "./hooks";
+
 export function InvoiceList() {
-  const { data = [], isPending, error } = useInvoices(useContext(Owner));
+  const { data = [], isPending, error } = useInvoices();
   const [search, setSearch] = useState("");
   const [adding, setAdding] = useState(false);
   const rows = data.filter((i) =>
@@ -30,15 +31,14 @@ export function InvoiceList() {
         summary={
           rows.length +
           "件　合計 " +
-          rows.reduce((sum, i) => sum + i.amount, 0).toLocaleString("ja-JP") +
-          "円"
+          yen(rows.reduce((sum, i) => sum + BigInt(i.amount), 0n))
         }
       />
       <Card>
         <div className="overflow-x-auto">
           <Table
             data={rows}
-            idKey="id"
+            idKey="rowId"
             hasHover
             columns={[
               { key: "issuedOn", header: "発行日" },
@@ -63,7 +63,7 @@ export function InvoiceList() {
               {
                 key: "amount",
                 header: "請求金額",
-                renderCell: (i) => i.amount.toLocaleString("ja-JP") + "円",
+                renderCell: (i) => yen(i.amount),
               },
               {
                 key: "approvedAt",
