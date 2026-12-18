@@ -4,7 +4,7 @@
 
 [開発手順｜請求書に備考を追加する](docs/steps.md) ・ [責務の早見表と処理の流れ](docs/development.md)
 
-顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で実装し、`typedSql` で Drizzle の集計式に GraphQL 型を指定します。同じ `stats` を `select(stats)` と `returns: [stats]` で使います。集計結果は顧客一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `engine.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.15.0/packages/engine/viewerPermissionsPlugin.ts) が `engine.permissions` で読み込んだ [請求書の定義](apps/api/src/permissions/invoices.ts) の権限定義から `viewerCan...` フィールドを生成します。
+顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で実装しています。Drizzle で顧客と請求書を1回だけ `LEFT JOIN` し、顧客別・承認状態別に件数と金額を集計します。Resolver が顧客ごとに1件にまとめた結果を、一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `engine.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.15.0/packages/engine/viewerPermissionsPlugin.ts) が `engine.permissions` で読み込んだ [請求書の定義](apps/api/src/permissions/invoices.ts) の権限定義から `viewerCan...` フィールドを生成します。
 
 **認証**　[Felix IdP](https://github.com/felix-platform/felix-idp) の OIDC 認可コードフローと PKCE を使います。CRM に登録済みのユーザーだけがアクセスできます。
 

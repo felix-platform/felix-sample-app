@@ -179,7 +179,7 @@ git diff --check
 
 ### 集計用の Query を追加する
 
-顧客別の請求書集計に項目を追加する場合は、[invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts) の `stats` に列や集計式を追加する。たとえば平均金額を追加するには `drizzle-orm` から `avg` をインポートし、`averageYen: typedSql(avg(invoices.amount), "String")` と書く。請求書がない場合は `null` になる。`select(stats)` と `returns: [stats]` に同じ項目が反映される。
+顧客別の請求書集計に項目を追加する場合は、[invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts) の `returns` に項目と型を追加する。DB で必要な値を `select` に追加し、顧客と承認状態ごとの結果を `byCustomer` で顧客ごとにまとめる。たとえば未承認金額は請求総額から承認済み金額を引けば求められるため、追加の JOIN は不要。
 
 1. [invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts) のように、`apps/api/src/resolvers/` に [defineQuery](https://github.com/felix-platform/felix/blob/v0.15.0/packages/sdk/query.ts) で入力・出力・集計処理を書く。`ctx.db` はログインユーザーの RLS が適用される読み取り専用の Drizzle。ファイルの default export と名前が `Plugin` で終わる export が自動登録される。
 2. [一覧](../apps/web/src/features/customers/list/query.graphql) では引数なしの `invoiceStats` で担当顧客分をまとめて取得する。[詳細](../apps/web/src/features/customers/detail/query.graphql) では `invoiceStats(input: { customerId: $rowId })` で表示中の顧客に絞り、返された配列の先頭を使う。追加したい項目を画面ごとに選ぶ。
