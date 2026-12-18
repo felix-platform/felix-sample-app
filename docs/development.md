@@ -84,7 +84,9 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 ### 顧客ごとの請求書集計を表示する
 
-[集計 Resolver](../apps/api/src/resolvers/invoiceStats.ts) は [defineQuery](https://github.com/felix-platform/felix/blob/v0.11.0/packages/sdk/query.ts) の読み取り専用 `ctx.db` を使う。顧客と請求書の両方にログインユーザーの RLS が適用される。`invoiceStats` の入力項目は任意の `customerId` だけなので、`input` ごと省略できる。引数を省略すると閲覧できるすべての顧客を返し、UUID を指定するとその顧客だけを返す。戻り値は常に配列になる。
+[集計 Resolver](../apps/api/src/resolvers/invoiceStats.ts) は [defineQuery](https://github.com/felix-platform/felix/blob/v0.11.0/packages/sdk/query.ts) の読み取り専用 `ctx.db` を使う。顧客と請求書の両方にログインユーザーの RLS が適用される。引数を省略すると閲覧できるすべての顧客を返し、UUID を指定するとその顧客だけを返す。戻り値は常に配列になる。
+
+`const f = fieldsOf(customers)` で顧客の列定義を参照する。入力の `customerId` は `nullable(f.id)`（`UUID`）なので `input` ごと省略できる。集計結果の `customerId` は `f.id`（`UUID!`）で、請求書がない顧客にも必ず入る。件数と合計金額は集計値なので、それぞれ `Int!` と `String!` を明示する。
 
 - [顧客一覧](../apps/web/src/features/customers/list/query.graphql) は `allCustomers` と引数なしの `invoiceStats` を1回のリクエストにまとめる。顧客を起点に請求書を左外部結合し、顧客 ID ごとに集計する。`count(invoices.id)` を使うため、明細がない顧客の件数は 0 になる。[Hook](../apps/web/src/features/customers/list/hooks.ts) は顧客 ID で結果を対応付ける。行を開くと [CustomerInvoices](../apps/web/src/features/invoices/components/InvoiceSummary.graphql) で該当顧客の明細だけを取得する。
 - [顧客詳細](../apps/web/src/features/customers/detail/query.graphql) は `invoiceStats(input: { customerId: $rowId })` で1社に絞る。[Hook](../apps/web/src/features/customers/detail/hooks.ts) は配列の先頭を使い、対象がない場合は `null` を返す。[InvoiceStats.tsx](../apps/web/src/features/customers/detail/InvoiceStats.tsx) で全体と承認済みの差を未承認として表示する。合計は GraphQL の `Int` の上限を超えることがあるため、円単位の文字列で受け取り `BigInt` で計算する。

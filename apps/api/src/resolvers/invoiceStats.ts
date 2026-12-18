@@ -1,17 +1,18 @@
-import { defineQuery } from "@felix/sdk";
+import { defineQuery, fieldsOf, nullable } from "@felix/sdk";
 import { count, eq, isNotNull, sql, sum } from "drizzle-orm";
 import { customers } from "../db/customers.ts";
 import { invoices } from "../db/invoices.ts";
 
+const f = fieldsOf(customers);
 const amount = sum(invoices.amount);
 
 export default defineQuery({
   name: "invoiceStats",
   table: "customers",
-  input: { customerId: "UUID" },
+  input: { customerId: nullable(f.id) },
   returns: [
     {
-      customerId: "UUID!",
+      customerId: f.id,
       invoiceCount: "Int!",
       approvedCount: "Int!",
       totalYen: "String!",
