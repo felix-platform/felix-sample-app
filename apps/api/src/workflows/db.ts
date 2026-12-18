@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { sql } from "drizzle-orm";
-import { isOwner, type Owner } from "./contracts.ts";
 
 const { users, roles } = await config.authTables(
   resolve(import.meta.dirname, "../.."),
@@ -22,10 +21,11 @@ export async function activeOwners() {
 }
 
 export async function asOwner<T>(
-  owner: Owner,
+  owner: string,
   read: (tx: NodePgDatabase) => Promise<T>,
 ) {
-  if (!isOwner(owner)) throw new Error("Invalid report owner");
+  if (typeof owner !== "string" || !owner.length)
+    throw new Error("Invalid report owner");
   return db.transaction(
     async (tx) => {
       const [user] = await tx

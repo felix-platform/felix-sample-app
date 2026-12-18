@@ -1,15 +1,14 @@
 import { defineWorkflow } from "@felix/sdk";
-import { invoiceReport } from "../contracts.ts";
-import { runInvoiceReport } from "../invoices/invoiceReport.ts";
-import { activeOwners } from "../db.ts";
+import { invoiceReport } from "../invoices/invoiceReport.ts";
 
 export const dailyReport = defineWorkflow({
-  workflowName: "dailyReport",
-  queueName: invoiceReport.queueName,
+  name: "dailyReport",
+  queue: invoiceReport.queueName,
   async run(ctx, scheduledAt: Date) {
+    const { activeOwners } = await import("../db.ts");
     const owners = await ctx.step("activeOwners", activeOwners);
     for (const owner of owners) {
-      const report = await runInvoiceReport(owner);
+      const report = await invoiceReport(owner);
       ctx.info(JSON.stringify({ scheduledAt, owner, ...report }));
     }
   },

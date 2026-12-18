@@ -1,12 +1,13 @@
 import { defineWorkflow } from "@felix/sdk";
-import { prepareInvoice, type PrepareInvoice } from "../contracts.ts";
-import { loadInvoice } from "./steps/loadInvoice.ts";
-import { writeDraft } from "./steps/writeDraft.ts";
 
-export default defineWorkflow({
-  ...prepareInvoice,
-  async run(ctx, ...[id, owner]: Parameters<PrepareInvoice>) {
+export const prepareInvoice = defineWorkflow({
+  name: "prepareInvoice",
+  queue: "crm-invoices",
+  async run(ctx, id: string, owner: string) {
+    const { loadInvoice } = await import("./steps/loadInvoice.ts");
+    const { writeDraft } = await import("./steps/writeDraft.ts");
     const invoice = await ctx.step("loadInvoice", () => loadInvoice(id, owner));
     await ctx.step("writeDraft", () => writeDraft(invoice), { maxAttempts: 3 });
   },
+  workflowId: (id) => "prepare-invoice-" + id,
 });

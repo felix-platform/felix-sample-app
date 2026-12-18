@@ -1,7 +1,7 @@
 import { defineMutation } from "@felix/sdk";
 import { and, eq, isNull } from "drizzle-orm";
 import { invoices } from "../db/invoices.ts";
-import { prepareInvoice, type PrepareInvoice } from "../workflows/contracts.ts";
+import { prepareInvoice } from "../workflows/invoices/prepareInvoice.ts";
 
 export default defineMutation({
   name: "approveInvoice",
@@ -32,11 +32,7 @@ export default defineMutation({
       .returning({ id: invoices.id });
     if (!invoice) return false;
 
-    await ctx.enqueue<PrepareInvoice>(
-      { ...prepareInvoice, workflowID: "prepare-invoice-" + invoice.id },
-      invoice.id,
-      ctx.user.id,
-    );
+    await ctx.enqueue(prepareInvoice, invoice.id, ctx.user.id);
     return true;
   },
 });

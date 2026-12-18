@@ -1,10 +1,9 @@
 import { customers } from "../../../db/customers.ts";
 import { invoices } from "../../../db/invoices.ts";
-import type { Owner } from "../../contracts.ts";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { asOwner } from "../../db.ts";
 
-export function loadInvoice(id: string, owner: Owner) {
+export function loadInvoice(id: string, owner: string) {
   return asOwner(owner, async (tx) => {
     const [invoice] = await tx
       .select({

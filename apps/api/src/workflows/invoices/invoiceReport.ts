@@ -1,10 +1,10 @@
 import { defineWorkflow } from "@felix/sdk";
-import { invoiceReport, type InvoiceReport, type Owner } from "../contracts.ts";
-import { summarize } from "./steps/summarize.ts";
 
-export const runInvoiceReport: InvoiceReport = defineWorkflow({
-  ...invoiceReport,
-  async run(ctx, owner: Owner) {
+export const invoiceReport = defineWorkflow({
+  name: "invoiceReport",
+  queue: "crm-reports",
+  async run(ctx, owner: string) {
+    const { summarize } = await import("./steps/summarize.ts");
     return ctx.step("summarizeInvoices", () => summarize(owner), {
       maxAttempts: 3,
     });

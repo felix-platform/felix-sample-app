@@ -1,9 +1,8 @@
 import { invoices } from "../../../db/invoices.ts";
-import type { InvoiceReport } from "../../contracts.ts";
 import { count, sum } from "drizzle-orm";
 import { asOwner } from "../../db.ts";
 
-export const summarize: InvoiceReport = (owner) =>
+export const summarize = (owner: string) =>
   asOwner(owner, async (tx) => {
     const [row] = await tx
       .select({
