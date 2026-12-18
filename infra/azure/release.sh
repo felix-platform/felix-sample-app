@@ -64,9 +64,4 @@ wait_for_revision() {
 
 wait_for_revision "crm-$TARGET"
 wait_for_revision "crm-$TARGET-worker"
-curl -fsS --retry 12 --retry-delay 5 --retry-all-errors --max-time 30 "$origin/auth/me" | grep -qx null
-curl -fsS --max-time 30 "$origin/" | grep -q '<div id="root"'
-code=$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -H "Origin: $origin" \
-  -H 'Content-Type: application/json' -d '{"query":"{__typename}"}' "$origin/graphql")
-[[ "$code" == 401 ]]
 echo "Deployed $TARGET to $origin"

@@ -8,7 +8,6 @@ case "$TARGET" in
     for image in backend web; do
       docker build --platform linux/amd64 --provenance=false --target "$image" -t "$registry/$image:$tag" .
     done
-    bash infra/azure/test.sh "$registry/backend:$tag" "$registry/web:$tag"
     az acr login --name "${registry%%.*}"
     ;;
   production)

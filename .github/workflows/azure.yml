@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "Deploy staging first. Production promotes the verified staging images."
+        description: "Deploy staging first. Production promotes the same images."
         type: choice
         required: true
         default: staging

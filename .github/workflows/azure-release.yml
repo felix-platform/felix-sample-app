@@ -60,7 +60,7 @@ jobs:
           STAGING_BACKEND: ${{ inputs.backend }}
           STAGING_WEB: ${{ inputs.web }}
         run: bash infra/azure/images.sh
-      - name: Migrate, roll out and verify
+      - name: Migrate and roll out
         env:
           TF_VAR_backend_digest: ${{ steps.images.outputs.backend }}
           TF_VAR_web_digest: ${{ steps.images.outputs.web }}

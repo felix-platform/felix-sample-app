@@ -1,8 +1,8 @@
 # Azure に公開する
 
-最初に基盤を Terraform で作る。以降のアプリ更新は GitHub Actions の **Deploy to Azure** から実行する。リポジトリへの push や PR で動くのは検証だけ。以下はリポジトリ直下から Bash で実行する。
+最初に基盤を Terraform で作る。以降のアプリ更新は GitHub Actions の **Deploy to Azure** から実行する。push や PR からは公開されない。以下はリポジトリ直下から Bash で実行する。
 
-![Terraform で環境を分離し、GitHub Actions で検証済みのイメージを本番に昇格する](../../docs/azure-deployment.png)
+![Terraform で環境を分離し、GitHub Actions でstaging に公開したイメージを本番に昇格する](../../docs/azure-deployment.png)
 
 | 項目 | [staging](staging/main.tf) | [production](production/main.tf) |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | Web と API の最小レプリカ数 | 0 | 1 |
 | DBOS Worker | 1 | 1 |
 
-[Felix の共通モジュール](https://github.com/felix-platform/felix/tree/33babf72d6acc98e3318da4affb158e89798d3c8/infra/azure) をコミットで固定している。DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環境別に作る。サブスクリプションは別々にできる。イメージ昇格は同じ Microsoft Entra テナント内を想定している。
+[Felix の共通モジュール](https://github.com/felix-platform/felix/tree/ffea49fa4aab8ef20b46e7ad29ec02b758643757/infra/azure) をコミットで固定している。DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環境別に作る。サブスクリプションは別々にできる。イメージ昇格は同じ Microsoft Entra テナント内を想定している。
 
 ## 1. 環境別に基盤を作る
 
@@ -95,12 +95,12 @@ terraform -chdir=infra/azure/staging output -json deployment | jq -er .registry_
 
 `main` 反映後、Actions → [Deploy to Azure](../../.github/workflows/azure.yml) → Run workflow で対象を選択する。
 
-- **staging** は Web とバックエンドをビルドし、PostgreSQL 17 で2回のマイグレーションとコンテナ動作をテストしてから staging の ACR に登録する。
+- **staging** は Web とバックエンドをビルドし、staging の ACR に登録する。
 - **production** は同じ実行内で staging を先に公開する。staging 成功後に本番の承認を経て2イメージをダイジェスト指定で本番 ACR にコピーする。コピー元と一致しない場合は停止する。承認前に staging で手動の業務確認もできる。
 
 [公開処理](release.sh) は [移行ジョブ](migration/main.tf) を更新し、その実行 ID の成功を待ってから [アプリ](apps/main.tf) を更新する。ジョブは `felix migrate`、マスター登録、実行用 DB ログインの権限設定を行う。`npm run seed` やデモデータの投入は行わない。Worker は請求書 PDF と下書き EML を Azure Files に保存する。メールは送信しない。
 
-公開後は Web・API・Worker の最新リビジョンとイメージ、Worker の稼働レプリカ、Web と認証 API の応答、未ログインの GraphQL リクエストが拒否されることを検査する。実際の IdP ログインと請求書作成は staging で確認する。
+公開後は Web・API・Worker の最新リビジョンとイメージ、Worker の稼働レプリカを確認する。
 
 移行が失敗した場合はアプリ更新に進まない。DB とアプリ全体の自動ロールバックは行わないため、旧版と互換性のある DB 変更を先行させ、列の削除などを後続リリースに分ける。Terraform のリソース削除や置換が必要な変更は通常の公開処理で停止する。
 
@@ -124,17 +124,6 @@ read -r -p '管理者の確認済みメールアドレス: ' EMAIL
 
 Azure ポータルのジョブ履歴で表示された実行 ID の成功を確認する。ログインと顧客登録、請求書の承認、Azure Files の出力を確認する。すでに存在するユーザーを上書きする処理はない。
 
-## Azure に接続しない検証
+## 共通モジュールの更新
 
-```bash
-terraform fmt -check -recursive infra/azure
-for target in staging production migration apps; do
-  terraform -chdir="infra/azure/$target" init -backend=false -lockfile=readonly
-  terraform -chdir="infra/azure/$target" validate
-done
-docker build --target backend -t felix-backend:test .
-docker build --target web -t felix-web:test .
-bash infra/azure/test.sh
-```
-
-モジュールの更新時は4つの `main.tf` の `ref` を同じコミットへ変更する。CI の検証には Azure の資格情報を使用しない。
+モジュールの更新時は4つの `main.tf` の `ref` を同じコミットへ変更する。
