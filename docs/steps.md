@@ -52,7 +52,7 @@ npm run migrate
 npm start
 ```
 
-PostGraphile が起動時にDBを読み、`Invoice.memo` と登録・更新用の入力項目を公開する。通常の CRUD 用に Resolver を追加する作業はない。`npm start` で起動するのは [Hono と PostGraphile](https://github.com/felix-platform/felix/blob/v0.5.0/packages/engine/httpServer.ts) の API のみ。Vite は手順6で別に起動する。
+PostGraphile が起動時にDBを読み、`Invoice.memo` と登録・更新用の入力項目を公開する。通常の CRUD 用に Resolver を追加する作業はない。`npm start` で起動するのは [Hono と PostGraphile](https://github.com/felix-platform/felix/blob/v0.6.0/packages/engine/httpServer.ts) の API のみ。Vite は手順6で別に起動する。
 
 ## 4　詳細画面が備考を要求するようにする
 
@@ -168,7 +168,7 @@ git diff --check
 
 1. [invoices.ts](../apps/api/src/permissions/invoices.ts) の `rules` を編集する。たとえば承認者を変える場合は、`viewerCanApprove` と更新後の検査に共通の `update.actions.Approve.allow` を変更する。
 2. `npm run generate` で [definePermissions の設定](../apps/api/src/permissions/invoices.ts) から生成されたポリシーの差分を確認する。手順3に沿って移行し、API を再起動する。
-3. [viewerPermissionsPlugin.ts](https://github.com/felix-platform/felix/blob/v0.5.0/packages/engine/viewerPermissionsPlugin.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
+3. [viewerPermissionsPlugin.ts](https://github.com/felix-platform/felix/blob/v0.6.0/packages/engine/viewerPermissionsPlugin.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
 4. 画面を再読み込みして表示を確認する。権限のない担当者で承認 Mutation を直接呼び出しても `false` が返り、請求書が未承認のままか確認する。
 
 ### 新しい viewerCan フィールドを追加する
@@ -180,14 +180,14 @@ git diff --check
 ### 承認のような業務操作を追加する
 
 1. [approveInvoice.ts](../apps/api/src/resolvers/approveInvoice.ts) を参考に `apps/api/src/resolvers/` に入力型、Mutation、更新条件を書く。確認した値が変わっていたら更新しない。今回の備考も承認対象にする場合は確認画面、送信値、入力型、NULL を考慮した更新条件のすべてに含める。
-2. [defineMutation](https://github.com/felix-platform/felix/blob/v0.5.0/packages/sdk/mutation.ts) の `resolve(input, ctx)` で、`ctx.db` から更新し、`ctx.user.id` で実行者を取得する。Workflow は `await ctx.enqueue(...)` で同じトランザクションに登録する。承認例では [初期SQL](../apps/api/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
+2. [defineMutation](https://github.com/felix-platform/felix/blob/v0.6.0/packages/sdk/mutation.ts) の `resolve(input, ctx)` で、`ctx.db` から更新し、`ctx.user.id` で実行者を取得する。Workflow は `await ctx.enqueue(...)` で同じトランザクションに登録する。承認例では [初期SQL](../apps/api/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
 3. `apps/api/src/resolvers/` 配下で `defineMutation({...})` の戻り値を default export する。[設定](../apps/api/felix.config.ts) の `engine.resolvers` に一致するファイルは API 再起動時と `npm run codegen` 時に読み込まれる。[approve.graphql](../apps/web/src/features/invoices/detail/approve.graphql) のように操作を書き、型生成、Hook、ボタンの順でつなぐ。
 4. 正常系、権限のない担当者、二重実行、確認後の変更、通常 CRUD による迂回をテストする。
 
 ### 定期処理を追加する
 
-1. 処理名とキュー名を決める。API からも import するため、DB 接続を伴うモジュールは `run` 内で動的に import する。
-2. `apps/api/src/workflows/<機能名>/` に Workflow を置き、再試行する処理を同じ機能の `steps/` に置く。担当者別の読み取りには `apps/api/src/workflows/db.ts` の `asOwner` を使う。
+1. 処理名とキュー名を決める。ステップは通常の import で読み込み、DB 接続は SDK に任せる。
+2. `apps/api/src/workflows/<機能名>/` に Workflow を置き、再試行する処理を同じ機能の `steps/` に置く。担当者別の読み取りには `ctx.asUser(owner, read)` を使う。ID は認証済みの `ctx.user.id` または集計用の `ctx.activeUserIds()` から取得する。どちらも SDK がステップとして実行する。
 3. `defineWorkflow({ name, queue, async run(ctx, ...args) { ... } })` を export する。再試行する処理には `ctx.step("処理名", action, { maxAttempts: 3 })` を使う。
 4. 定期実行する場合は `apps/api/src/schedules/daily.ts` を参考に、`defineSchedule({ name, cron, timezone, workflow })` を default export する。`npm run worker` で再起動する。
 5. Worker のログで有効な担当者ごとの件数・承認件数・合計金額を確認する。

@@ -3,12 +3,12 @@ import { createTransport } from "nodemailer";
 import { createPdf } from "./createPdf.ts";
 import type { Invoice } from "./loadInvoice.ts";
 
-const drafts = createTransport({
-  streamTransport: true,
-  buffer: true,
-  newline: "windows",
-});
 export async function writeDraft(invoice: Invoice) {
+  const drafts = createTransport({
+    streamTransport: true,
+    buffer: true,
+    newline: "windows",
+  });
   const dir = new URL(
     "../../../../output/" + invoice.id + "/",
     import.meta.url,

@@ -3,10 +3,9 @@ import { invoiceReport } from "../invoices/invoiceReport.ts";
 
 export const dailyReport = defineWorkflow({
   name: "dailyReport",
-  queue: invoiceReport.queueName,
+  queue: invoiceReport.queue,
   async run(ctx, scheduledAt: Date) {
-    const { activeOwners } = await import("../db.ts");
-    const owners = await ctx.step("activeOwners", activeOwners);
+    const owners = await ctx.activeUserIds("activeOwners");
     for (const owner of owners) {
       const report = await invoiceReport(owner);
       ctx.info(JSON.stringify({ scheduledAt, owner, ...report }));
