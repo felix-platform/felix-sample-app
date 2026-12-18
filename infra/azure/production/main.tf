@@ -23,7 +23,7 @@ provider "azurerm" {
 }
 
 module "azure" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/azure?ref=8e87a16085deda7c48876bba7312c6ad8cc58a39"
+  source = "git::https://github.com/felix-platform/felix.git//infra/azure?ref=2bc6f96c38f003fceec2f945a262c6dc80c5ce81"
 
   name         = "crm"
   location     = "japaneast"

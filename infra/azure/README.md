@@ -20,11 +20,9 @@ DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環�
 
 | 適用順 | このリポジトリの設定 | Felix のモジュール |
 | --- | --- | --- |
-| 1. 基盤 | [staging](staging/main.tf) または [production](production/main.tf) | [infra/azure](https://github.com/felix-platform/felix/tree/8e87a16085deda7c48876bba7312c6ad8cc58a39/infra/azure) |
-| 2. DB 移行ジョブ | [migration](migration/main.tf) | [modules/container-app-job](https://github.com/felix-platform/felix/tree/8e87a16085deda7c48876bba7312c6ad8cc58a39/infra/azure/modules/container-app-job) |
-| 3. 移行成功後のアプリ更新 | [apps](apps/main.tf) | [modules/container-apps](https://github.com/felix-platform/felix/tree/8e87a16085deda7c48876bba7312c6ad8cc58a39/infra/azure/modules/container-apps) |
-
-分割前の基盤を利用している場合は、同じバックエンドで `terraform init` を再実行し、`terraform plan` でリソースの移動先と削除・再作成の有無を確認する。移行ジョブとアプリの state のキーは従来と同じ。
+| 1. 基盤 | [staging](staging/main.tf) または [production](production/main.tf) | [infra/azure](https://github.com/felix-platform/felix/tree/2bc6f96c38f003fceec2f945a262c6dc80c5ce81/infra/azure) |
+| 2. DB 移行ジョブ | [migration](migration/main.tf) | [modules/container-app-job](https://github.com/felix-platform/felix/tree/2bc6f96c38f003fceec2f945a262c6dc80c5ce81/infra/azure/modules/container-app-job) |
+| 3. 移行成功後のアプリ更新 | [apps](apps/main.tf) | [modules/container-apps](https://github.com/felix-platform/felix/tree/2bc6f96c38f003fceec2f945a262c6dc80c5ce81/infra/azure/modules/container-apps) |
 
 ## 1. 環境別に基盤を作る
 
