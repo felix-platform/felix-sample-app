@@ -12,7 +12,19 @@
 | Web と API の最小レプリカ数 | 0 | 1 |
 | DBOS Worker | 1 | 1 |
 
-[Felix の共通モジュール](https://github.com/felix-platform/felix/tree/ffea49fa4aab8ef20b46e7ad29ec02b758643757/infra/azure) をコミットで固定している。DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環境別に作る。サブスクリプションは別々にできる。イメージ昇格は同じ Microsoft Entra テナント内を想定している。
+DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環境別に作る。サブスクリプションは別々にできる。イメージ昇格は同じ Microsoft Entra テナント内を想定している。
+
+## Terraform の参照先
+
+4つの `main.tf` で Felix の同じコミットを指定する。基盤内のネットワーク、PostgreSQL、ACR、Key Vault、ストレージ、監視は Felix 側で組み合わせる。
+
+| 適用順 | このリポジトリの設定 | Felix のモジュール |
+| --- | --- | --- |
+| 1. 基盤 | [staging](staging/main.tf) または [production](production/main.tf) | [infra/azure](https://github.com/felix-platform/felix/tree/8e87a16085deda7c48876bba7312c6ad8cc58a39/infra/azure) |
+| 2. DB 移行ジョブ | [migration](migration/main.tf) | [modules/container-app-job](https://github.com/felix-platform/felix/tree/8e87a16085deda7c48876bba7312c6ad8cc58a39/infra/azure/modules/container-app-job) |
+| 3. 移行成功後のアプリ更新 | [apps](apps/main.tf) | [modules/container-apps](https://github.com/felix-platform/felix/tree/8e87a16085deda7c48876bba7312c6ad8cc58a39/infra/azure/modules/container-apps) |
+
+分割前の基盤を利用している場合は、同じバックエンドで `terraform init` を再実行し、`terraform plan` でリソースの移動先と削除・再作成の有無を確認する。移行ジョブとアプリの state のキーは従来と同じ。
 
 ## 1. 環境別に基盤を作る
 
