@@ -59,6 +59,7 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 | [apps/api/src/workflows](apps/api/src/workflows) | Workflow の実装と API・Worker 共通のキュー名、処理名、入出力型 |
 | [apps/api/felix.config.ts](apps/api/felix.config.ts) | PostgreSQL の名前空間、DB 接続、認証、GraphQL、Worker の設定 |
 | [apps/api/src/db/schema](apps/api/src/db/schema) | API と Worker が共有するテーブル定義、外部キー、RLS |
+| [apps/api/src/db/migrations](apps/api/src/db/migrations) | Drizzle Kit が生成する移行 SQL と差分検出用の `meta/` |
 | [apps/api/src/db/seeds](apps/api/src/db/seeds) | ロールの初期化とデモデータの投入 |
 
 既存のチェックアウトを更新した場合も、最初に `npm ci` を実行してワークスペースをリンクしてください。旧版から更新する場合は、移行前に[既存DBの扱い](#初期化と既存dbの扱い)を確認してください。
@@ -108,7 +109,7 @@ npm run seed
 
 ## 初期化と既存DBの扱い
 
-新規 DB は `npm run migrate` で [0000](apps/api/migrations/0000_init.sql) から [0003](apps/api/migrations/0003_email_login.sql) まで適用します。初期 SQL に `ADMIN` と `MEMBER` が含まれます。
+新規 DB は `npm run migrate` で [0000](apps/api/src/db/migrations/0000_init.sql) から [0003](apps/api/src/db/migrations/0003_email_login.sql) まで適用します。初期 SQL に `ADMIN` と `MEMBER` が含まれます。
 
 | コマンド | 処理 |
 | --- | --- |
@@ -119,7 +120,7 @@ npm run seed
 
 **実ユーザーがいる DB では、0003 の適用前にメールの設定が必要です。** 登録済みの内部 ID、担当顧客、ロールは維持されます。
 
-1. 旧版の [0002](apps/api/migrations/0002_invoice_customer_column.sql) まで適用し、API と Worker を停止してバックアップを取ります。旧 ID と本人のメールの対応を確認します。
+1. 旧版の [0002](apps/api/src/db/migrations/0002_invoice_customer_column.sql) まで適用し、API と Worker を停止してバックアップを取ります。旧 ID と本人のメールの対応を確認します。
 2. DB 管理者が以下の例の値を置き換え、無効な行を含む各ユーザーに、一意な小文字のメールを設定します。元の無効なデモ用 `sato` と `ito` のメールは移行時に補完されます。
 
 ```sql
@@ -136,11 +137,11 @@ WHERE id = 'existing' AND issuer = 'https://auth.example.org'
 
 ## 実装
 
-[デフォルト権限](apps/api/migrations/0000_init.sql) の適用後、同じマイグレーションロールが `crm` に作る新規テーブルには `app_user` の CRUD 権限が自動で付きます。RLS はテーブルごとに定義してください。既存の請求書の列権限は維持します。
+[デフォルト権限](apps/api/src/db/migrations/0000_init.sql) の適用後、同じマイグレーションロールが `crm` に作る新規テーブルには `app_user` の CRUD 権限が自動で付きます。RLS はテーブルごとに定義してください。既存の請求書の列権限は維持します。
 
 既存DBでも API 更新前に `npm run migrate` を実行してください。Drizzle の適用後に [dbos.ts](https://github.com/felix-platform/felix/blob/v0.28.0/packages/sdk/dbos.ts) が DBOS の管理テーブルを準備し、承認時のキュー登録に必要な列権限を `app_user` に付与します。
 
-- [felix.config.ts](apps/api/felix.config.ts) で `export const db = pgSchema("crm")` と名前空間を定義します。[apps/api/src/db/schema/](apps/api/src/db/schema/) では `db.table(...)` と行単位のポリシーを同じファイルに書きます。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/migrations/0000_init.sql) にロールの作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
+- [felix.config.ts](apps/api/felix.config.ts) で `export const db = pgSchema("crm")` と名前空間を定義します。[apps/api/src/db/schema/](apps/api/src/db/schema/) では `db.table(...)` と行単位のポリシーを同じファイルに書きます。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/src/db/migrations/0000_init.sql) にロールの作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
 - [共通サーバー](https://github.com/felix-platform/felix/blob/v0.28.0/packages/engine/httpServer.ts) で Origin とセッションを検証し、[felix.config.ts](apps/api/felix.config.ts) の `graphql.expose` で `crm` 内の `customers` と `invoices` だけを自動 CRUD の対象にします。新しいテーブルは [公開リストに追加](docs/steps.md#新しいテーブルを追加する) するまで対象外です。`graphql.dbRole` は `app_user`、`app.owner` は登録したユーザー ID、`app.user_role` は `ADMIN` または `MEMBER` です。
 - [React 画面](apps/web/src/features) は Tailwind CSS と TanStack Router を使用。会社名から顧客詳細（`/customers/$id`）を開けます。
 - [TanStack Query](apps/web/src/shared/queries.ts) は担当者別に GraphQL の取得結果をキャッシュします。変更時は `["crm", owner]` で始まるキーをまとめて無効化し、表示中のデータを再取得します。
@@ -224,10 +225,10 @@ query CustomerInvoicesAndStats($rowId: UUID!) {
 
 ADMIN（例では佐藤）で請求書詳細を開き、「承認する」から内容を確認します。承認は取り消せないため、繰り返し試す場合は新規請求書で実行してください。MEMBER（例では伊藤）には承認権限がありません。両者とも他の担当者の請求書にはアクセスできません。
 
-- 通常の CRUD と承認は同じ DB ロール `app_user` で実行します。[承認ポリシー](apps/api/migrations/0000_init.sql) は `npm run migrate` で適用します。
+- 通常の CRUD と承認は同じ DB ロール `app_user` で実行します。[承認ポリシー](apps/api/src/db/migrations/0000_init.sql) は `npm run migrate` で適用します。
 - [カスタムMutation](apps/api/src/resolvers/approveInvoice.ts) は `input` と `returns` に [Drizzle の列](apps/api/src/db/schema/invoices.ts) を直接指定します。更新対象は確認内容と一致する未承認の行です。
 - [RLS](apps/api/src/db/schema/invoices.ts) は担当顧客の未承認分だけ更新を許可します。承認する場合は実行者が ADMIN で、承認者が実行者と一致し、承認日時が入っていることを検査します。承認後は請求書の更新・削除を拒否します。
-- 通常の GraphQL 登録・更新からは [PostGraphile の列設定](apps/api/migrations/0000_init.sql) で承認列を除外しています。直接 SQL を実行できる場合は担当者設定を変更できるため、クライアントに DB 接続を渡さないでください。
+- 通常の GraphQL 登録・更新からは [PostGraphile の列設定](apps/api/src/db/migrations/0000_init.sql) で承認列を除外しています。直接 SQL を実行できる場合は担当者設定を変更できるため、クライアントに DB 接続を渡さないでください。
 
 [承認操作](apps/web/src/features/invoices/detail/approve.graphql) の戻り値は `ApproveInvoiceResult!` です。以前の Boolean 版を使うクライアントも、次のように取得したい項目を指定してください。
 

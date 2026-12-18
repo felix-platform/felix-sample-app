@@ -48,7 +48,7 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 [users.ts](../apps/api/src/db/schema/users.ts) の `role_id` は [roles.ts](../apps/api/src/db/schema/roles.ts) の主キーを参照する。API はリクエストごとに、Worker は業務データを読むトランザクションごとにロールを結合し、`roles.code` を `app.user_role` に設定する。承認は ADMIN のみ。新規ロールには承認権限が付かない。
 
-`crm.users` と `crm.roles` は `graphql.expose` に含めない。[初期SQL](../apps/api/migrations/0000_init.sql) でも `REVOKE` と `@behavior -*` を設定している。ユーザー登録は DB への書き込み権限がある運用者が CLI から行う。
+`crm.users` と `crm.roles` は `graphql.expose` に含めない。[初期SQL](../apps/api/src/db/migrations/0000_init.sql) でも `REVOKE` と `@behavior -*` を設定している。ユーザー登録は DB への書き込み権限がある運用者が CLI から行う。
 
 ### デモ顧客の割り当て
 
@@ -79,7 +79,7 @@ WHERE c.owner = demo.id AND demo.id = :'demo'
 |---|---|---|
 | 顧客・請求書の項目を変える | [customers.ts](../apps/api/src/db/schema/customers.ts)・[invoices.ts](../apps/api/src/db/schema/invoices.ts) | 型、必須、既定値、外部キー、制約、適用するポリシー |
 | 見える行や更新条件を変える | [テーブル別の権限設定](../apps/api/src/db/schema/) | 担当者照合、承認前後の書き込み条件 |
-| DB に変更を配る | [apps/api/felix.config.ts](../apps/api/felix.config.ts)・[apps/api/migrations/](../apps/api/migrations/) | スキーマの読み込み元、移行 SQL、ロールや権限の変更 |
+| DB に変更を配る | [apps/api/felix.config.ts](../apps/api/felix.config.ts)・[apps/api/src/db/migrations/](../apps/api/src/db/migrations/) | スキーマの読み込み元、移行 SQL、ロールや権限の変更 |
 | API の公開範囲・リクエストの実行者を変える | [felix.config.ts](../apps/api/felix.config.ts) | 公開するテーブル、DB ロール、ユーザーの照合方法、プラグイン登録 |
 | 操作権限を GraphQL に公開する | [請求書の権限定義](../apps/api/src/db/schema/invoices.ts)・[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.28.0/packages/engine/viewerPermissionsPlugin.ts) | 更新・削除・追加アクションから操作権限を生成する |
 | 集計などの独自 Query を作る | [invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts)・[追加手順](steps.md#集計用の-query-を追加する) | 読み取り専用の Drizzle と実行ユーザーを使った集計 |
@@ -95,19 +95,19 @@ WHERE c.owner = demo.id AND demo.id = :'demo'
 
 ### 初期SQLとデモデータ
 
-デフォルト権限を含む移行履歴を [0000_init.sql](../apps/api/migrations/0000_init.sql) に統合した。テーブル、外部キー、インデックス、RLS、`app_user` の権限、PostGraphile の承認列設定をこの1本で作成する。
+デフォルト権限を含む移行履歴を [0000_init.sql](../apps/api/src/db/migrations/0000_init.sql) に統合した。テーブル、外部キー、インデックス、RLS、`app_user` の権限、PostGraphile の承認列設定をこの1本で作成する。
 
 [index.ts](../apps/api/src/db/seeds/index.ts) は DB 接続とトランザクションを管理する。ロールは [masters.ts](../apps/api/src/db/seeds/masters.ts) に、デモ用の仮ユーザー・顧客・請求書は [demo.ts](../apps/api/src/db/seeds/demo.ts) に記述する。
 
-- **既存DB**　[0003](../apps/api/migrations/0003_email_login.sql) の適用前に、[移行手順](../README.md#旧版からの移行)に従って実ユーザーのメールを補う。[0001](../apps/api/migrations/0001_invoice_customer_reference.sql) で顧客テーブル名を、[0002](../apps/api/migrations/0002_invoice_customer_column.sql) で顧客 ID の列名を Drizzle の定義に合わせた。どちらも `own_invoices` の `USING` と `WITH CHECK` で担当顧客に絞り込む条件を維持している。
+- **既存DB**　[0003](../apps/api/src/db/migrations/0003_email_login.sql) の適用前に、[移行手順](../README.md#旧版からの移行)に従って実ユーザーのメールを補う。[0001](../apps/api/src/db/migrations/0001_invoice_customer_reference.sql) で顧客テーブル名を、[0002](../apps/api/src/db/migrations/0002_invoice_customer_column.sql) で顧客 ID の列名を Drizzle の定義に合わせた。どちらも `own_invoices` の `USING` と `WITH CHECK` で担当顧客に絞り込む条件を維持している。
 - **新規テーブル**　同じロールで作る `crm` のテーブルには `app_user` の CRUD 権限が自動付与される。自動 CRUD を GraphQL に公開する場合は `graphql.expose` に追加する。列を制限する場合は同じ移行でテーブル単位の対象権限を REVOKE してから、許可列だけに GRANT する。既存の `crm.invoices` は列単位のまま維持する。
-- **次の変更**　[テーブル定義](../apps/api/src/db/schema/) や [RLS の定義](../apps/api/src/db/schema/invoices.ts) を変更し、以下の手順で差分を追加する。Drizzle の [meta](../apps/api/migrations/meta/) には差分比較用のスナップショットと移行順を記録する `_journal.json` がある。どちらも SQL と一緒に Git で管理する。
+- **次の変更**　[テーブル定義](../apps/api/src/db/schema/) や [RLS の定義](../apps/api/src/db/schema/invoices.ts) を変更し、以下の手順で差分を追加する。Drizzle の [meta](../apps/api/src/db/migrations/meta/) には差分比較用のスナップショットと移行順を記録する `_journal.json` がある。どちらも SQL と一緒に Git で管理する。
 
 ### 変更を反映するコマンド
 
 | タイミング | 入力 → 出力 | Git での扱い |
 |---|---|---|
-| `npm run generate` | Drizzle の定義と過去のスナップショット → `apps/api/migrations/` の SQL とメタデータ | SQL をレビューし両方コミット |
+| `npm run generate` | Drizzle の定義と過去のスナップショット → `apps/api/src/db/migrations/` の SQL とメタデータ | SQL をレビューし両方コミット |
 | `npm run migrate` | 未適用の移行 SQL → PostgreSQL の実テーブル・ポリシーなど | 適用済み SQL の変更は避け、次の移行で修正 |
 | `npm run seed:masters` | [masters.ts](../apps/api/src/db/seeds/masters.ts) → `ADMIN` と `MEMBER` を補う | 登録済みロールは維持 |
 | `npm run seed` | `seedMasters(tx)` → `seedDemo(tx)` を同じトランザクションで実行 | 顧客が登録済みならデモ投入をスキップ |

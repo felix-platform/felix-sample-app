@@ -10,7 +10,7 @@
 
 開発用 DB で[デモ顧客の割り当て](development.md#デモ顧客の割り当て)に従い、`npx felix user create` で佐藤を `ADMIN`、伊藤を `MEMBER` として事前登録する。登録時の IdP 設定は不要。[Felix IdP の設定](../README.md#felix-idp-の接続設定)を済ませ、登録したメールを確認済みの各アカウントでログインする。
 
-- 新規DBは `npm run migrate` で[デフォルト権限を含む初期SQL](../apps/api/migrations/0000_init.sql)から [0003](../apps/api/migrations/0003_email_login.sql) までを適用する。ロールだけ補う場合は `npm run seed:masters`、デモデータを使う場合は `npm run seed` を実行する。顧客が登録済みなら投入はスキップされる。
+- 新規DBは `npm run migrate` で[デフォルト権限を含む初期SQL](../apps/api/src/db/migrations/0000_init.sql)から [0003](../apps/api/src/db/migrations/0003_email_login.sql) までを適用する。ロールだけ補う場合は `npm run seed:masters`、デモデータを使う場合は `npm run seed` を実行する。顧客が登録済みなら投入はスキップされる。
 - 既存DBは[旧版からの移行](../README.md#旧版からの移行)に従い、実ユーザーのメールを設定してから `npm run migrate` を実行する。
 - この例で編集するのはテーブル定義・新しい移行SQL・詳細Query・フォーム・詳細画面。適用済みの移行 SQL は変更しない。
 
@@ -33,7 +33,7 @@ npm run generate
 git status --short
 ```
 
-`apps/api/migrations/` に増えた **新しい SQL ファイル** を開く。最初の行が自動生成されるので、その下に区切りと `GRANT` を追記する。
+`apps/api/src/db/migrations/` に増えた **新しい SQL ファイル** を開く。最初の行が自動生成されるので、その下に区切りと `GRANT` を追記する。
 
 ```sql
 ALTER TABLE "crm"."invoices" ADD COLUMN "memo" text;
@@ -41,7 +41,7 @@ ALTER TABLE "crm"."invoices" ADD COLUMN "memo" text;
 GRANT INSERT (memo), UPDATE (memo) ON crm.invoices TO app_user;
 ```
 
-[初期SQL](../apps/api/migrations/0000_init.sql) で請求書の登録・更新は列ごとに許可している。新しい列にも許可が必要になる。参照はテーブル単位で許可済み。行の範囲は既存の RLS が引き続き制限する。
+[初期SQL](../apps/api/src/db/migrations/0000_init.sql) で請求書の登録・更新は列ごとに許可している。新しい列にも許可が必要になる。参照はテーブル単位で許可済み。行の範囲は既存の RLS が引き続き制限する。
 
 ## 3　実DBに反映してAPIを更新する
 
@@ -137,7 +137,7 @@ git status --short
 git diff --check
 ```
 
-コミットには定義、移行 SQL、`apps/api/migrations/meta/`、画面、GraphQL 操作、`apps/web/src/generated/`を含める。
+コミットには定義、移行 SQL、`apps/api/src/db/migrations/meta/`、画面、GraphQL 操作、`apps/web/src/generated/`を含める。
 
 ## 応用
 
@@ -218,7 +218,7 @@ const returns = {
 一括更新では `returns: [{ rowId: "UUID!" }]` のように配列も指定できる。[SDK の実装例](https://github.com/felix-platform/felix/blob/v0.28.0/README.md#業務用の-mutation-を追加する)を参照する。
 
 1. [approveInvoice.ts](../apps/api/src/resolvers/approveInvoice.ts) を参考に `apps/api/src/resolvers/` に入力型、Mutation、更新条件を書く。確認した値が変わっていたら更新しない。今回の備考も承認対象にする場合は確認画面、送信値、入力型、NULL を考慮した更新条件のすべてに含める。
-2. [defineMutation](https://github.com/felix-platform/felix/blob/v0.28.0/packages/sdk/mutation.ts) の `resolve(input, ctx)` で、`ctx.db` から更新し、`ctx.user.id` で実行者を取得する。Workflow は `await ctx.enqueue(...)` で同じトランザクションに登録する。承認例では [初期SQL](../apps/api/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
+2. [defineMutation](https://github.com/felix-platform/felix/blob/v0.28.0/packages/sdk/mutation.ts) の `resolve(input, ctx)` で、`ctx.db` から更新し、`ctx.user.id` で実行者を取得する。Workflow は `await ctx.enqueue(...)` で同じトランザクションに登録する。承認例では [初期SQL](../apps/api/src/db/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
 3. `apps/api/src/resolvers/` 配下で `defineMutation({...})` の戻り値を default export する。[設定](../apps/api/felix.config.ts) の `graphql.resolvers` に一致するファイルは API 再起動時と `npm run codegen` 時に読み込まれる。[approve.graphql](../apps/web/src/features/invoices/detail/approve.graphql) のように操作を書き、型生成、Hook、ボタンの順でつなぐ。
 4. 承認成功時に、返された請求書 ID と更新対象が一致し、承認者 ID と日時が画面に表示されることを確認する。権限不足、二重実行、確認後の変更では更新やキュー登録が増えないこと、通常 CRUD から承認列を変更できないことも確認する。
 

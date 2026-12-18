@@ -8,7 +8,7 @@ export default defineConfig({
   db: {
     dialect: "postgresql",
     schema: ["./felix.config.ts", "./src/db/schema/*.ts"],
-    out: "./migrations",
+    out: "./src/db/migrations",
     dbCredentials: { url: process.env.DATABASE_URL! },
   },
   auth: {
