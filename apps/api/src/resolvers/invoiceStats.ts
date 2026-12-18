@@ -1,16 +1,19 @@
-import { agg, defineQuery, nullable } from "@felix/sdk";
-import { eq, isNotNull } from "drizzle-orm";
+import { defineQuery, nullable, typedSql } from "@felix/sdk";
+import { count, eq, isNotNull, sql, sum } from "drizzle-orm";
 import { customers } from "../db/customers.ts";
 import { invoices } from "../db/invoices.ts";
 
+const total = sum(invoices.amount);
+const approved = isNotNull(invoices.approvedAt);
 const stats = {
   customerId: customers.id,
-  invoiceCount: agg.count(invoices.id),
-  approvedCount: agg.count(invoices.approvedAt),
-  totalYen: agg.sumText(invoices.amount),
-  approvedYen: agg.sumText(invoices.amount, {
-    filter: isNotNull(invoices.approvedAt),
-  }),
+  invoiceCount: typedSql(count(invoices.id), "Int!"),
+  approvedCount: typedSql(count(invoices.approvedAt), "Int!"),
+  totalYen: typedSql(sql`coalesce(${total}, 0)::text`, "String!"),
+  approvedYen: typedSql(
+    sql`coalesce(${total} filter (where ${approved}), 0)::text`,
+    "String!",
+  ),
 };
 
 export default defineQuery({
