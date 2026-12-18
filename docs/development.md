@@ -86,7 +86,7 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 [集計 Resolver](../apps/api/src/resolvers/invoiceStats.ts) は [defineQuery](https://github.com/felix-platform/felix/blob/v0.12.0/packages/sdk/query.ts) の読み取り専用 `ctx.db` を使う。顧客と請求書の両方にログインユーザーの RLS が適用される。引数を省略すると閲覧できるすべての顧客を返し、UUID を指定するとその顧客だけを返す。戻り値は常に配列になる。
 
-入力の `customerId` は `nullable(f.id)`（`UUID`）なので `input` ごと省略できる。[defineSelection](https://github.com/felix-platform/felix/blob/v0.12.0/packages/sdk/selection.ts) に列と集計式をまとめ、`stats.fields` を Drizzle の `select` に、`[stats.types]` を GraphQL の `returns` に渡す。結果の `customerId` は `customers.id` の型（`UUID!`）を引き継ぐ。
+[defineSelection](https://github.com/felix-platform/felix/blob/v0.12.0/packages/sdk/selection.ts) に列と集計式をまとめ、`stats.fields` を Drizzle の `select` に、`[stats.types]` を GraphQL の `returns` に渡す。結果の `customerId` は `customers.id` の型（`UUID!`）を引き継ぐ。入力には `nullable(stats.types.customerId)` を使い、`customerId` を任意（`UUID`）にする。ほかに入力項目がないので `input` ごと省略できる。
 
 `agg.count(invoices.approvedAt)` は承認日時のある請求書だけを数える。`agg.sumText` の `filter` で承認済みの金額だけを集計しても、請求総額には未承認分も含まれる。対象がない場合は件数が `0`、金額が `"0"` になる。
 

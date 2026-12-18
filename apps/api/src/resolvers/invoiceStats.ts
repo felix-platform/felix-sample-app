@@ -1,15 +1,8 @@
-import {
-  agg,
-  defineQuery,
-  defineSelection,
-  fieldsOf,
-  nullable,
-} from "@felix/sdk";
+import { agg, defineQuery, defineSelection, nullable } from "@felix/sdk";
 import { eq, isNotNull } from "drizzle-orm";
 import { customers } from "../db/customers.ts";
 import { invoices } from "../db/invoices.ts";
 
-const f = fieldsOf(customers);
 const stats = defineSelection({
   customerId: customers.id,
   invoiceCount: agg.count(invoices.id),
@@ -23,7 +16,7 @@ const stats = defineSelection({
 export default defineQuery({
   name: "invoiceStats",
   table: "customers",
-  input: { customerId: nullable(f.id) },
+  input: { customerId: nullable(stats.types.customerId) },
   returns: [stats.types],
   async resolve({ customerId }, { db }) {
     return db
