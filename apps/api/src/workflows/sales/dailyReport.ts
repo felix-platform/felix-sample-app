@@ -1,13 +1,16 @@
-import { DBOS } from "@dbos-inc/dbos-sdk";
+import { defineWorkflow } from "@felix/sdk";
+import { invoiceReport } from "../contracts.ts";
 import { runInvoiceReport } from "../invoices/invoiceReport.ts";
 import { activeOwners } from "../db.ts";
-export const dailyReport = DBOS.registerWorkflow(
-  async (scheduledAt: Date) => {
-    const owners = await DBOS.runStep(activeOwners, { name: "activeOwners" });
+
+export const dailyReport = defineWorkflow({
+  workflowName: "dailyReport",
+  queueName: invoiceReport.queueName,
+  async run(ctx, scheduledAt: Date) {
+    const owners = await ctx.step("activeOwners", activeOwners);
     for (const owner of owners) {
       const report = await runInvoiceReport(owner);
-      DBOS.logger.info(JSON.stringify({ scheduledAt, owner, ...report }));
+      ctx.info(JSON.stringify({ scheduledAt, owner, ...report }));
     }
   },
-  { name: "dailyReport" },
-);
+});
