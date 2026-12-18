@@ -12,7 +12,6 @@
     "typecheck": "tsc --noEmit",
     "preview": "npm run preview --workspace @crm/web",
     "seed": "npm run seed --workspace @crm/api",
-    "seed:masters": "npm run seed:masters --workspace @crm/api",
     "lint": "eslint apps --max-warnings 0",
     "format": "prettier --write apps",
     "format:check": "prettier --check apps",

@@ -1,5 +1,5 @@
 {
-  "id": "7e84d4ba-43bf-406f-a7ca-fa8be79c4822",
+  "id": "7174a7b7-d7e8-4081-af7a-8a6772eedc0f",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -172,8 +172,8 @@
           "to": [
             "public"
           ],
-          "using": "exists (select 1 from crm.customers c where c.id = \"crm\".\"invoices\".\"customer_id\")",
-          "withCheck": "exists (select 1 from crm.customers c where c.id = \"crm\".\"invoices\".\"customer_id\")"
+          "using": "exists (select 1 from \"crm\".\"customers\" where \"crm\".\"customers\".\"id\" = \"crm\".\"invoices\".\"customer_id\")",
+          "withCheck": "exists (select 1 from \"crm\".\"customers\" where \"crm\".\"customers\".\"id\" = \"crm\".\"invoices\".\"customer_id\")"
         },
         "pending_insert": {
           "name": "pending_insert",
@@ -257,14 +257,8 @@
           "notNull": true,
           "default": "gen_random_uuid()::text"
         },
-        "issuer": {
-          "name": "issuer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subject": {
-          "name": "subject",
+        "email": {
+          "name": "email",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -308,17 +302,21 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "users_issuer_subject_unique": {
-          "name": "users_issuer_subject_unique",
+        "users_email_unique": {
+          "name": "users_email_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "issuer",
-            "subject"
+            "email"
           ]
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "users_email_canonical": {
+          "name": "users_email_canonical",
+          "value": "\"crm\".\"users\".\"email\" = lower(btrim(\"crm\".\"users\".\"email\")) and \"crm\".\"users\".\"email\" <> ''"
+        }
+      },
       "isRLSEnabled": false
     }
   },

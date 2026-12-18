@@ -109,19 +109,24 @@ npm run seed
 
 ## 初期化と既存DBの扱い
 
-新規 DB は `npm run migrate` で [0000](apps/api/src/db/migrations/0000_init.sql) から [0003](apps/api/src/db/migrations/0003_email_login.sql) まで適用します。初期 SQL に `ADMIN` と `MEMBER` が含まれます。
+新規 DB は `npm run migrate` で [0000_init.sql](apps/api/src/db/migrations/0000_init.sql) を適用します。この1本でテーブル、RLS、権限と初期ロール `ADMIN`・`MEMBER` が揃います。デモデータは必要な場合だけ別途投入します。
 
-| コマンド | 処理 |
-| --- | --- |
-| `npm run seed:masters` | [masters.ts](apps/api/src/db/seeds/masters.ts) が不足しているロールだけを補います。 |
-| `npm run seed` | [index.ts](apps/api/src/db/seeds/index.ts) が [masters.ts](apps/api/src/db/seeds/masters.ts) と [demo.ts](apps/api/src/db/seeds/demo.ts) を順に実行します。顧客が 0 件の場合だけデモデータを投入します。 |
+`npm run seed` を実行すると、[index.ts](apps/api/src/db/seeds/index.ts) が [masters.ts](apps/api/src/db/seeds/masters.ts) と [demo.ts](apps/api/src/db/seeds/demo.ts) を同じトランザクションで順に呼び出します。不足している初期ロールを補い、顧客が 0 件の場合だけデモデータを投入します。
 
 ### 旧版からの移行
 
-**実ユーザーがいる DB では、0003 の適用前にメールの設定が必要です。** 登録済みの内部 ID、担当顧客、ロールは維持されます。
+統合前の `0003_email_login` まで適用済みなら、現行版でそのまま `npm run migrate` を実行できます。初期 SQL は再実行されません。既存の `drizzle.__drizzle_migrations` は変更しないでください。
 
-1. 旧版の [0002](apps/api/src/db/migrations/0002_invoice_customer_column.sql) まで適用し、API と Worker を停止してバックアップを取ります。旧 ID と本人のメールの対応を確認します。
-2. DB 管理者が以下の例の値を置き換え、無効な行を含む各ユーザーに、一意な小文字のメールを設定します。元の無効なデモ用 `sato` と `ito` のメールは移行時に補完されます。
+適用状況が不明な場合は、対象 DB で次の値を確認します。旧 `0003` と新しい初期 SQL の `created_at` はどちらも `1797608187009` です。
+
+```sql
+SELECT max(created_at) FROM drizzle.__drizzle_migrations;
+```
+
+**旧 `0000`〜`0002` の途中で止まっている DB** は、先に[統合直前の版 `d0e8f1d`](https://github.com/felix-platform/felix-sample-app/tree/d0e8f1d53d64289ae40808bba8acce544910b7cb)で旧 `0003` まで適用してください。既存のユーザー ID、担当顧客、ロールは維持されます。
+
+1. API と Worker を停止して DB をバックアップし、統合直前の版で `npm ci` を実行します。接続先の `DATABASE_URL` を確認します。
+2. 旧 `crm.users` に実ユーザーがいる場合は、以下の例の値を置き換え、無効な行も含めて本人確認済みのメールを一意な小文字で設定します。無効なデモ用の `sato` と `ito` は旧 `0003` が補完します。
 
 ```sql
 ALTER TABLE crm.users ADD COLUMN IF NOT EXISTS email text;
@@ -132,8 +137,8 @@ WHERE id = 'existing' AND issuer = 'https://auth.example.org'
   AND subject = 'password:existing' AND email IS NULL;
 ```
 
-3. `npm run migrate` を実行します。0003 は未設定・重複・前後の空白・大文字を検出すると旧列を削除する前に停止します。移行後は `issuer` と `subject` が削除され、従来の Cookie では再ログインが必要です。
-4. [IdP の設定](#felix-idp-の接続設定)を確認して API と Worker を起動し、事前登録したメールでログインします。
+3. 統合直前の版で `npm run migrate` を実行し、上の確認 SQL で `1797608187009` を確認します。旧 `0003` はメールの制約を適用してから `issuer` と `subject` を削除します。
+4. 現行版に戻って `npm ci` と `npm run migrate` を実行し、[IdP の設定](#felix-idp-の接続設定)を確認して API と Worker を起動します。メール照合への切り替え後は再ログインが必要です。
 
 ## 実装
 

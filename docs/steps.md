@@ -10,8 +10,8 @@
 
 開発用 DB で[デモ顧客の割り当て](development.md#デモ顧客の割り当て)に従い、`npx felix user create` で佐藤を `ADMIN`、伊藤を `MEMBER` として事前登録する。登録時の IdP 設定は不要。[Felix IdP の設定](../README.md#felix-idp-の接続設定)を済ませ、登録したメールを確認済みの各アカウントでログインする。
 
-- 新規DBは `npm run migrate` で[デフォルト権限を含む初期SQL](../apps/api/src/db/migrations/0000_init.sql)から [0003](../apps/api/src/db/migrations/0003_email_login.sql) までを適用する。ロールだけ補う場合は `npm run seed:masters`、デモデータを使う場合は `npm run seed` を実行する。顧客が登録済みなら投入はスキップされる。
-- 既存DBは[旧版からの移行](../README.md#旧版からの移行)に従い、実ユーザーのメールを設定してから `npm run migrate` を実行する。
+- 新規DBは `npm run migrate` で[初期ロールとデフォルト権限を含む初期SQL](../apps/api/src/db/migrations/0000_init.sql)を適用する。デモデータを使う場合は `npm run seed` を実行する。顧客が登録済みならデモ投入はスキップされる。
+- 既存DBは[旧版からの移行](../README.md#旧版からの移行)で適用済みの履歴を確認する。旧 `0003` まで適用済みなら、そのまま `npm run migrate` を実行できる。
 - この例で編集するのはテーブル定義・新しい移行SQL・詳細Query・フォーム・詳細画面。適用済みの移行 SQL は変更しない。
 
 ## 1　DBに何を保存するか決める

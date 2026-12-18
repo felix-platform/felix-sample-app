@@ -5,29 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797532305808,
-      "tag": "0000_init",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1797598050363,
-      "tag": "0001_invoice_customer_reference",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1797598710424,
-      "tag": "0002_invoice_customer_column",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
       "when": 1797608187009,
-      "tag": "0003_email_login",
+      "tag": "0000_init",
       "breakpoints": true
     }
   ]

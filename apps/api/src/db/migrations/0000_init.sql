@@ -15,12 +15,12 @@ CREATE TABLE "crm"."roles" (
 --> statement-breakpoint
 CREATE TABLE "crm"."users" (
 	"id" text PRIMARY KEY DEFAULT gen_random_uuid()::text NOT NULL,
-	"issuer" text NOT NULL,
-	"subject" text NOT NULL,
 	"name" text NOT NULL,
 	"role_id" uuid NOT NULL,
 	"active" boolean DEFAULT true NOT NULL,
-	CONSTRAINT "users_issuer_subject_unique" UNIQUE("issuer","subject"),
+	"email" text NOT NULL,
+	CONSTRAINT "users_email_unique" UNIQUE("email"),
+	CONSTRAINT "users_email_canonical" CHECK ("email" = lower(btrim("email")) AND "email" <> ''),
 	CONSTRAINT "users_role_id_roles_id_fk" FOREIGN KEY ("role_id") REFERENCES "crm"."roles"("id")
 );
 --> statement-breakpoint
@@ -69,8 +69,8 @@ CREATE POLICY "own_customers" ON "crm"."customers"
 --> statement-breakpoint
 CREATE POLICY "own_invoices" ON "crm"."invoices"
   AS PERMISSIVE FOR ALL TO public
-  USING (exists (select 1 from crm.customers c where c.id = "crm"."invoices"."customer_id"))
-  WITH CHECK (exists (select 1 from crm.customers c where c.id = "crm"."invoices"."customer_id"));
+  USING (exists (select 1 from "crm"."customers" where "crm"."customers"."id" = "crm"."invoices"."customer_id"))
+  WITH CHECK (exists (select 1 from "crm"."customers" where "crm"."customers"."id" = "crm"."invoices"."customer_id"));
 --> statement-breakpoint
 CREATE POLICY "pending_insert" ON "crm"."invoices"
   AS RESTRICTIVE FOR INSERT TO public

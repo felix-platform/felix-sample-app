@@ -99,7 +99,7 @@ WHERE c.owner = demo.id AND demo.id = :'demo'
 
 [index.ts](../apps/api/src/db/seeds/index.ts) は DB 接続とトランザクションを管理する。ロールは [masters.ts](../apps/api/src/db/seeds/masters.ts) に、デモ用の仮ユーザー・顧客・請求書は [demo.ts](../apps/api/src/db/seeds/demo.ts) に記述する。
 
-- **既存DB**　[0003](../apps/api/src/db/migrations/0003_email_login.sql) の適用前に、[移行手順](../README.md#旧版からの移行)に従って実ユーザーのメールを補う。[0001](../apps/api/src/db/migrations/0001_invoice_customer_reference.sql) で顧客テーブル名を、[0002](../apps/api/src/db/migrations/0002_invoice_customer_column.sql) で顧客 ID の列名を Drizzle の定義に合わせた。どちらも `own_invoices` の `USING` と `WITH CHECK` で担当顧客に絞り込む条件を維持している。
+- **既存DB**　旧 `0003_email_login` と統合後の `0000_init` は `_journal.json` の `when` が同じなので、旧 `0003` まで適用済みの DB に初期 SQL は再適用されない。旧 `0000`〜`0002` で止まっている場合は[移行手順](../README.md#旧版からの移行)を参照する。
 - **新規テーブル**　同じロールで作る `crm` のテーブルには `app_user` の CRUD 権限が自動付与される。自動 CRUD を GraphQL に公開する場合は `graphql.expose` に追加する。列を制限する場合は同じ移行でテーブル単位の対象権限を REVOKE してから、許可列だけに GRANT する。既存の `crm.invoices` は列単位のまま維持する。
 - **次の変更**　[テーブル定義](../apps/api/src/db/schema/) や [RLS の定義](../apps/api/src/db/schema/invoices.ts) を変更し、以下の手順で差分を追加する。Drizzle の [meta](../apps/api/src/db/migrations/meta/) には差分比較用のスナップショットと移行順を記録する `_journal.json` がある。どちらも SQL と一緒に Git で管理する。
 
@@ -109,8 +109,7 @@ WHERE c.owner = demo.id AND demo.id = :'demo'
 |---|---|---|
 | `npm run generate` | Drizzle の定義と過去のスナップショット → `apps/api/src/db/migrations/` の SQL とメタデータ | SQL をレビューし両方コミット |
 | `npm run migrate` | 未適用の移行 SQL → PostgreSQL の実テーブル・ポリシーなど | 適用済み SQL の変更は避け、次の移行で修正 |
-| `npm run seed:masters` | [masters.ts](../apps/api/src/db/seeds/masters.ts) → `ADMIN` と `MEMBER` を補う | 登録済みロールは維持 |
-| `npm run seed` | `seedMasters(tx)` → `seedDemo(tx)` を同じトランザクションで実行 | 顧客が登録済みならデモ投入をスキップ |
+| `npm run seed` | `seedMasters(tx)` で不足するロールを補い、同じトランザクションで `seedDemo(tx)` を実行 | 顧客が登録済みならデモ投入をスキップ |
 | サーバー起動 | PostGraphile が実DBの `crm` と登録プラグインを読み、メモリ上で GraphQL API を構築 | CRUD の Resolver ファイルは出力されない |
 | `npm run codegen` | DB から出力したスキーマと手書きの `apps/web/src/features/**/*.graphql` → [型と型付きドキュメント](../apps/web/src/generated/) | 再生成してコミット。直接編集しない |
 | `npm run build` | 型チェック後に Vite が画面を `apps/web/dist/` にビルド | 配信用。Git 管理外 |
