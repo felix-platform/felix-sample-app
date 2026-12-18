@@ -1,0 +1,16 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	@api path /auth /auth/* /graphql /graphql/*
+	handle @api {
+		reverse_proxy 127.0.0.1:4080
+	}
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

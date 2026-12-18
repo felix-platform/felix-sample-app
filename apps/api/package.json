@@ -8,7 +8,8 @@
     "generate": "felix generate",
     "migrate": "felix migrate",
     "seed": "node --env-file-if-exists=../../.env src/db/seeds/index.ts",
-    "codegen": "felix codegen"
+    "codegen": "felix codegen",
+    "deploy:db": "felix migrate && node src/db/deploy.ts"
   },
   "dependencies": {
     "@felix/sdk": "https://github.com/felix-platform/felix/releases/download/v0.28.0/felix-sdk-0.28.0.tgz",

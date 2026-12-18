@@ -1,0 +1,22 @@
+name: Verify sample app
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint && npm run typecheck && npm run format:check
+      - run: docker build --target backend -t felix-backend:test .
+      - run: docker build --target web -t felix-web:test .
+      - run: bash infra/azure/test.sh
