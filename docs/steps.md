@@ -179,22 +179,13 @@ git diff --check
 
 ### 集計用の Query を追加する
 
-一覧や関連データの取得には PostGraphile の自動生成 Query を使う。顧客ごとに請求件数と合計金額を一度に返したい場合は、次の手順で独自の Query を追加できる。
+顧客別の請求書集計は実装済み。別の集計を増やす場合は以下の流れを参考にする。
 
-1. [SDK の請求書集計例](https://github.com/felix-platform/felix/blob/v0.8.0/README.md#業務用の-query-を追加する) に沿って `apps/api/src/resolvers/invoiceStats.ts` を作り、`defineQuery` の戻り値を default export する。`ctx.db` は読み取り専用で、ログインユーザーの RLS が適用される。
-2. Web 側の `apps/web/src/features/invoices/list/stats.graphql` に操作を書く。
-
-```graphql
-query InvoiceStats($input: InvoiceStatsInput!) {
-  invoiceStats(input: $input) {
-    invoiceCount
-    totalYen
-  }
-}
-```
-
-3. ルートで `npm run codegen` を実行し、`apps/web/src/generated/graphql.ts` に `InvoiceStatsDocument` が生成されたことを確認する。API を再起動する。
-4. 自分の顧客と別担当者の顧客を指定し、後者で件数が 0、合計が `"0"` になることを確認する。
+1. [invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts) のように、`apps/api/src/resolvers/` に [defineQuery](https://github.com/felix-platform/felix/blob/v0.8.0/packages/sdk/query.ts) で入力・出力・集計処理を書く。`ctx.db` はログインユーザーの RLS が適用される読み取り専用の Drizzle。ファイルの default export と名前が `Plugin` で終わる export が自動登録される。
+2. [一覧](../apps/web/src/features/customers/list/query.graphql) では `invoiceStatsByCustomer` で全顧客分をまとめて取得する。[詳細](../apps/web/src/features/customers/detail/query.graphql) では `invoiceStats` に表示中の顧客の UUID を渡す。追加したい項目を画面ごとに選ぶ。
+3. `npm run codegen` を実行し、[生成ファイル](../apps/web/src/generated/graphql.ts) の `CustomersDocument` と `CustomerDetailDocument` を確認する。API を再起動する。
+4. [一覧の Hook](../apps/web/src/features/customers/list/hooks.ts) から [InvoiceCell](../apps/web/src/features/customers/list/InvoiceCell.tsx) に、[詳細の Hook](../apps/web/src/features/customers/detail/hooks.ts) から [InvoiceStats](../apps/web/src/features/customers/detail/InvoiceStats.tsx) に集計結果を渡す。
+5. 請求書がない顧客は 0件・0円、承認時は総額を保ったまま内訳だけが変わることを確認する。別担当者の顧客は一覧に出ず、ID を直接指定しても `customerByRowId` は `null`、`invoiceStats` は 0件・0円になる。
 
 ### 承認のような業務操作を追加する
 

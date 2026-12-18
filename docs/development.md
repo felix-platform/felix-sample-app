@@ -48,7 +48,7 @@ Vite は `/auth` と `/graphql` を API に転送する。
 | DB に変更を配る | [apps/api/felix.config.ts](../apps/api/felix.config.ts)・[apps/api/migrations/](../apps/api/migrations/) | スキーマの読み込み元、移行 SQL、ロールや権限の変更 |
 | API の公開範囲・リクエストの実行者を変える | [felix.config.ts](../apps/api/felix.config.ts) | crm スキーマ、DB ロール、権限定義、プラグイン登録 |
 | 操作権限を GraphQL に公開する | [請求書の権限定義](../apps/api/src/permissions/invoices.ts)・[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.8.0/packages/engine/viewerPermissionsPlugin.ts) | 更新・削除・追加アクションから操作権限を生成する |
-| 集計などの独自 Query を作る | [defineQuery](https://github.com/felix-platform/felix/blob/v0.8.0/packages/sdk/query.ts)・[追加手順](steps.md#集計用の-query-を追加する) | 読み取り専用の Drizzle と実行ユーザーを使った集計 |
+| 集計などの独自 Query を作る | [invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts)・[追加手順](steps.md#集計用の-query-を追加する) | 読み取り専用の Drizzle と実行ユーザーを使った集計 |
 | 承認などの業務操作を作る | [approveInvoice.ts](../apps/api/src/resolvers/approveInvoice.ts) | Mutation の入出力、同時更新の検知、更新処理 |
 | 画面・ナビを増やす | [main.tsx](../apps/web/src/main.tsx)・[Layout.tsx](../apps/web/src/Layout.tsx) | URL、画面登録、共通レイアウト、担当者選択 |
 | 表示や入力を変える | [請求書詳細](../apps/web/src/features/invoices/detail/page.tsx)・[InvoiceEditor](../apps/web/src/features/invoices/components/InvoiceEditor.tsx)・[共通UI](../apps/web/src/shared/ui.tsx) | React、Astryx、Tailwind CSS による表示と操作 |
@@ -81,6 +81,14 @@ Vite は `/auth` と `/graphql` を API に転送する。
 **Drizzle の定義だけ編集しても API は変わらない。** DB に適用してサーバーを再起動する。画面で使う項目は開発者が選ぶ。GraphQL の操作を変更したら、DB の適用後に `npm run codegen` を実行する。
 
 ## 3. 画面からDBまで追う
+
+### 顧客ごとの請求書集計を表示する
+
+[集計 Resolver](../apps/api/src/resolvers/invoiceStats.ts) は [defineQuery](https://github.com/felix-platform/felix/blob/v0.8.0/packages/sdk/query.ts) の読み取り専用 `ctx.db` を使う。顧客と請求書の両方にログインユーザーの RLS が適用される。
+
+- [顧客一覧](../apps/web/src/features/customers/list/query.graphql) は `allCustomers` と `invoiceStatsByCustomer` を1回のリクエストにまとめる。顧客を起点に請求書を左外部結合し、顧客 ID ごとに集計する。`count(invoices.id)` を使うため、明細がない顧客の件数は 0 になる。[Hook](../apps/web/src/features/customers/list/hooks.ts) は顧客 ID で結果を対応付ける。行を開くと [CustomerInvoices](../apps/web/src/features/invoices/components/InvoiceSummary.graphql) で該当顧客の明細だけを取得する。
+- [顧客詳細](../apps/web/src/features/customers/detail/query.graphql) は顧客 ID を `invoiceStats` に渡す。[InvoiceStats.tsx](../apps/web/src/features/customers/detail/InvoiceStats.tsx) で全体と承認済みの差を未承認として表示する。合計は GraphQL の `Int` の上限を超えるため、円単位の文字列で受け取り `BigInt` で計算する。
+- 請求書の登録・編集・削除・承認後は [invalidateCrmQueries](../apps/web/src/shared/queries.ts) で担当者の顧客・請求書キャッシュを無効化する。請求先を変えた場合は変更前後の顧客の集計が更新される。
 
 ### 請求書詳細を開く
 
@@ -116,7 +124,7 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 ## 4. DBOS による非同期処理
 
-API・Web に加え、集計と承認後のファイル生成には別プロセスで `npm run worker` を起動します。[操作例](../README.md#請求書集計を試す)も参照してください。
+担当者別の日次集計と承認後のファイル生成には別プロセスで `npm run worker` を起動します。[操作例](../README.md#請求書集計を試す)も参照してください。
 
 - `defineWorkflow` に処理名とキュー名を指定します。承認処理は `ctx.enqueue(prepareInvoice, invoice.id, ctx.user.id)` で登録し、引数の型は `run` から推論されます。
 - SDK が API 起動時に DBOSClient を作り、GraphQL のコンテキスト経由で承認 Resolver に渡します。SIGINT・SIGTERM で HTTP サーバーを閉じてから、DBOSClient、エンジン、認証用 DB プールを解放します。

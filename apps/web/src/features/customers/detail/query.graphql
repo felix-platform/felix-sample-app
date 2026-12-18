@@ -9,4 +9,10 @@ query CustomerDetail($rowId: UUID!) {
       }
     }
   }
+  invoiceStats(input: { customerId: $rowId }) {
+    invoiceCount
+    approvedCount
+    totalYen
+    approvedYen
+  }
 }

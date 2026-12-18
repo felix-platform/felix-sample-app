@@ -4,7 +4,7 @@
 
 [開発手順｜請求書に備考を追加する](docs/steps.md) ・ [責務の早見表と処理の流れ](docs/development.md)
 
-顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `engine.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.8.0/packages/engine/viewerPermissionsPlugin.ts) が `engine.permissions` で読み込んだ [請求書の定義](apps/api/src/permissions/invoices.ts) の権限定義から `viewerCan...` フィールドを生成します。
+顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で定義し、顧客一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `engine.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/v0.8.0/packages/engine/viewerPermissionsPlugin.ts) が `engine.permissions` で読み込んだ [請求書の定義](apps/api/src/permissions/invoices.ts) の権限定義から `viewerCan...` フィールドを生成します。
 
 **認証**　[Felix IdP](https://github.com/felix-platform/felix-idp) の OIDC 認可コードフローと PKCE を使います。CRM に登録済みのユーザーだけがアクセスできます。
 
@@ -53,7 +53,7 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 | 場所 | 役割 |
 |---|---|
 | [apps/web](apps/web) | React・Vite、Astryx・Tailwind CSS、TanStack Router・Query、GraphQL 操作と型生成 |
-| [apps/api](apps/api) | 認証とエンジンの設定、API の起動、請求書承認 |
+| [apps/api](apps/api) | 認証とエンジンの設定、API の起動、顧客別の請求書集計と承認 |
 | [apps/api/src/workflows](apps/api/src/workflows) | Workflow の実装と API・Worker 共通のキュー名、処理名、入出力型 |
 | [apps/api/src/db](apps/api/src/db) | API と Worker が共有するテーブル定義と DB 操作 |
 
@@ -134,6 +134,7 @@ API は 4080 番で起動します。[Vite](apps/web/vite.config.ts) は `/auth`
 
 | 操作 | GraphQL の定義 |
 |---|---|
+| 顧客別の請求書集計 | [顧客一覧](apps/web/src/features/customers/list/query.graphql)・[顧客詳細](apps/web/src/features/customers/detail/query.graphql) |
 | 顧客の登録・更新・削除 | [CustomerEditor.graphql](apps/web/src/features/customers/components/CustomerEditor.graphql) |
 | 請求書の登録・更新・削除、請求先候補の取得 | [InvoiceEditor.graphql](apps/web/src/features/invoices/components/InvoiceEditor.graphql) |
 | 請求書の承認 | [approve.graphql](apps/web/src/features/invoices/detail/approve.graphql) |
@@ -153,24 +154,26 @@ npm run build
 
 既存環境では `npm run migrate` 後にサーバーを再起動してください。佐藤の青葉商事の「2件 / 110,000円」を開くと、発行日・件名・金額が見えます。[請求書一覧](http://127.0.0.1:5173/invoices)では件名・請求先で検索できます。件名から詳細を開いて編集・削除できます。新規登録は一覧と顧客詳細の両方から可能です。金額は正の整数（円）です。請求書がある顧客の削除は外部キーで制限します。
 
-[請求書定義](apps/api/src/db/invoices.ts) の customer_id が [顧客](apps/api/src/db/customers.ts) の id を参照します。PostGraphile が外部キーを読み、次の関連フィールドを生成します。ログイン済みの画面から同一オリジンで `POST /graphql` に JSON を送ります。
+[請求書定義](apps/api/src/db/invoices.ts) の `customer_id` が [顧客](apps/api/src/db/customers.ts) の `id` を参照します。顧客詳細では、PostGraphile が外部キーから生成した `invoicesByCustomerId` で明細を、[defineQuery で実装した集計](apps/api/src/resolvers/invoiceStats.ts) で合計と承認済みの内訳を取得します。次の例では `rowId` に顧客の UUID を渡します。
 
 ```graphql
-query {
-  allCustomers {
-    nodes {
-      company
-      invoicesByCustomerId {
-        nodes {
-          issuedOn
-          title
-          amount
-          viewerCanUpdate
-          viewerCanDelete
-          viewerCanApprove
-        }
+query CustomerInvoicesAndStats($rowId: UUID!) {
+  customerByRowId(rowId: $rowId) {
+    company
+    invoicesByCustomerId {
+      nodes {
+        issuedOn
+        title
+        amount
+        approvedAt
       }
     }
+  }
+  invoiceStats(input: { customerId: $rowId }) {
+    invoiceCount
+    approvedCount
+    totalYen
+    approvedYen
   }
 }
 ```
@@ -202,6 +205,14 @@ ADMIN（例では佐藤）で請求書詳細を開き、「承認する」から
 承認成功はキュー登録までを示します。登録失敗時は承認も取り消されますが、登録後のファイル生成に失敗しても承認は維持されます。直接 SQL で承認した場合は起動しません。
 
 ## 請求書集計を試す
+
+### 顧客別の集計を画面で見る
+
+API と Web を起動し、[顧客一覧](http://127.0.0.1:5173/)を開きます。`invoiceStatsByCustomer` が担当顧客ごとに全期間の請求書をまとめて集計します。最初のリクエストで顧客情報と集計結果を取得し、請求書欄を開いたときだけその顧客の明細を読み込みます。請求書のない顧客も「0件 / 0円」と表示します。
+
+顧客名を選ぶと、`invoiceStats` の結果から請求総額・未承認・承認済みの金額と件数を表示します。たとえば初期データの青葉商事は2件で110,000円です。初期設定費を承認すると、未承認は1件で22,000円、承認済みは1件で88,000円になります。画面の集計には Worker が不要です。
+
+### 担当者別の日次集計をログで見る
 
 初期化後、別ターミナルで `npm run worker` を起動します。通常の画面操作には不要です。Worker は毎日日本時間9時に担当者別に全期間の請求書を集計してログに出します。メール送信は行いません。
 

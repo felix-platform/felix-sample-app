@@ -6,3 +6,11 @@ fragment InvoiceSummary on Invoice {
   amount
   issuedOn
 }
+
+query CustomerInvoices($customerId: UUID!) {
+  allInvoices(condition: { customerId: $customerId }) {
+    nodes {
+      ...InvoiceSummary
+    }
+  }
+}

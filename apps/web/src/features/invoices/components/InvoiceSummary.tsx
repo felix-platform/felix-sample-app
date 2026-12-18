@@ -1,33 +1,30 @@
 import { Link, ApprovalBadge } from "../../../shared/ui";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import type { InvoiceSummaryFragment } from "../../../generated/graphql";
-const yen = (n: number) => n.toLocaleString("ja-JP") + "円";
-export function InvoiceSummary({
-  items,
-  expanded = false,
-}: {
-  items: InvoiceSummaryFragment[];
-  expanded?: boolean;
-}) {
-  if (!items.length) return "なし";
+import { yen } from "../format";
+
+export function InvoiceSummary({ items }: { items: InvoiceSummaryFragment[] }) {
   return (
-    <Collapsible
-      defaultIsOpen={expanded}
-      trigger={
-        items.length + "件 / " + yen(items.reduce((n, i) => n + i.amount, 0))
-      }
-    >
+    <ul className="divide-y divide-slate-200">
       {items
         .toSorted((a, b) => b.issuedOn.localeCompare(a.issuedOn))
         .map((i) => (
-          <div key={i.id} className="mt-3">
-            <time className="block text-slate-500 text-xs">{i.issuedOn}</time>
-            <Link to="/invoices/$id" params={{ id: i.rowId }}>
-              {i.title}
-            </Link>
-            　{yen(i.amount)} <ApprovalBadge at={i.approvedAt} />
-          </div>
+          <li
+            key={i.id}
+            className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3"
+          >
+            <div className="min-w-0 break-words">
+              <time className="block text-slate-500 text-xs mb-1">
+                {i.issuedOn}
+              </time>
+              <Link to="/invoices/$id" params={{ id: i.rowId }}>
+                {i.title}
+              </Link>
+            </div>
+            <div className="flex items-center gap-3 text-sm tabular-nums">
+              {yen(i.amount)} <ApprovalBadge at={i.approvedAt} />
+            </div>
+          </li>
         ))}
-    </Collapsible>
+    </ul>
   );
 }

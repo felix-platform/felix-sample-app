@@ -3,11 +3,12 @@ query Customers {
     nodes {
       rowId
       ...CustomerEditorFields
-      invoicesByCustomerId {
-        nodes {
-          ...InvoiceSummary
-        }
-      }
     }
+  }
+  invoiceStatsByCustomer {
+    customerId
+    invoiceCount
+    approvedCount
+    totalYen
   }
 }

@@ -6,12 +6,25 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../../shared/graphql";
 import {
+  CustomerInvoicesDocument,
   CreateInvoiceDocument,
   UpdateInvoiceDocument,
   DeleteInvoiceDocument,
   InvoiceCustomersDocument,
   type InvoiceInput,
 } from "../../../generated/graphql";
+
+export function useCustomerInvoices(owner: string, customerId: string) {
+  return useQuery(
+    queryFor(
+      "invoices",
+      owner,
+      CustomerInvoicesDocument,
+      { customerId },
+      ({ allInvoices }) => listNodes(allInvoices, "請求書"),
+    ),
+  );
+}
 
 export function useInvoiceCustomers(owner: string) {
   return useQuery(

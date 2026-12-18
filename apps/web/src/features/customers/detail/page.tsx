@@ -1,7 +1,9 @@
 import { InvoiceEditor } from "../../invoices/components/InvoiceEditor";
 import { useContext, useState } from "react";
 import { Link, Card, Heading, Button } from "../../../shared/ui";
+import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { useParams } from "@tanstack/react-router";
+import { InvoiceStats } from "./InvoiceStats";
 import { useCustomer } from "./hooks";
 import { Owner } from "../../../shared/owner";
 import { InvoiceSummary } from "../../invoices/components/InvoiceSummary";
@@ -29,13 +31,22 @@ export function CustomerDetail() {
                     onClick={() => setAdding(true)}
                   />
                 </div>
+                <InvoiceStats stats={r.stats} />
                 {adding && (
                   <InvoiceEditor
                     customerId={id}
                     close={() => setAdding(false)}
                   />
                 )}
-                <InvoiceSummary expanded items={r.invoices} />
+                {r.invoices.length ? (
+                  <Collapsible key={id} defaultIsOpen trigger="請求明細">
+                    <InvoiceSummary items={r.invoices} />
+                  </Collapsible>
+                ) : (
+                  <p className="py-6 text-center text-sm text-slate-500">
+                    請求書はまだありません
+                  </p>
+                )}
               </>
             ) : isPending ? (
               "読み込み中…"

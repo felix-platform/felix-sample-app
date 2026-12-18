@@ -1,6 +1,5 @@
-import { queryFor } from "../../../shared/queries";
+import { queryFor, listNodes } from "../../../shared/queries";
 import { useQuery } from "@tanstack/react-query";
-import { normalize } from "../normalize";
 import { CustomerDetailDocument } from "../../../generated/graphql";
 
 export function useCustomer(owner: string, rowId: string) {
@@ -10,7 +9,12 @@ export function useCustomer(owner: string, rowId: string) {
       owner,
       CustomerDetailDocument,
       { rowId },
-      ({ customerByRowId }) => customerByRowId && normalize(customerByRowId),
+      ({ customerByRowId: customer, invoiceStats }) =>
+        customer && {
+          ...customer,
+          stats: invoiceStats,
+          invoices: listNodes(customer.invoicesByCustomerId, "請求書"),
+        },
     ),
   );
 }
