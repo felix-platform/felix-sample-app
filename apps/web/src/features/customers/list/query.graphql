@@ -1,0 +1,13 @@
+query Customers {
+  allCustomers {
+    nodes {
+      rowId
+      ...CustomerEditorFields
+      invoicesByCustomerId {
+        nodes {
+          ...InvoiceSummary
+        }
+      }
+    }
+  }
+}

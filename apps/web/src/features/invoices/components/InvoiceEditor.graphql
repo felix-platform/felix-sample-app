@@ -1,0 +1,28 @@
+query InvoiceCustomers {
+  allCustomers {
+    nodes {
+      rowId
+      company
+      contact
+    }
+  }
+}
+mutation CreateInvoice($input: CreateInvoiceInput!) {
+  createInvoice(input: $input) {
+    invoice {
+      rowId
+    }
+  }
+}
+mutation UpdateInvoice($input: UpdateInvoiceInput!) {
+  updateInvoice(input: $input) {
+    invoice {
+      rowId
+    }
+  }
+}
+mutation DeleteInvoice($input: DeleteInvoiceInput!) {
+  deleteInvoice(input: $input) {
+    deletedInvoiceId
+  }
+}

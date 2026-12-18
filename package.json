@@ -1,0 +1,34 @@
+{
+  "name": "customer-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "npm run generate --workspace @crm/api",
+    "migrate": "npm run migrate --workspace @crm/api",
+    "start": "npm run start --workspace @crm/api",
+    "dev": "npm run dev --workspace @crm/web",
+    "build": "npm run typecheck && npm run build --workspace @crm/web",
+    "codegen": "npm run codegen --workspace @crm/web",
+    "typecheck": "tsc --noEmit",
+    "preview": "npm run preview --workspace @crm/web",
+    "user:add": "node --env-file=.env apps/api/src/db/scripts/addUser.ts",
+    "seed": "npm run seed --workspace @crm/api",
+    "lint": "eslint apps packages --max-warnings 0",
+    "format": "prettier --write apps packages",
+    "format:check": "prettier --check apps packages",
+    "worker": "npm run worker --workspace @crm/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "jiti": "^2.7.0",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

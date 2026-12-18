@@ -1,0 +1,24 @@
+fragment CustomerEditorFields on Customer {
+  id
+  company
+  contact
+  email
+}
+
+mutation CreateCustomer($input: CreateCustomerInput!) {
+  createCustomer(input: $input) {
+    clientMutationId
+  }
+}
+
+mutation UpdateCustomer($input: UpdateCustomerInput!) {
+  updateCustomer(input: $input) {
+    clientMutationId
+  }
+}
+
+mutation DeleteCustomer($input: DeleteCustomerInput!) {
+  deleteCustomer(input: $input) {
+    clientMutationId
+  }
+}

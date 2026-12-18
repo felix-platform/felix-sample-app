@@ -1,0 +1,15 @@
+query InvoiceDetail($rowId: UUID!) {
+  invoiceByRowId(rowId: $rowId) {
+    ...InvoiceSummary
+    approvedBy
+    viewerCanUpdate
+    viewerCanDelete
+    viewerCanApprove
+    customerId
+    customerByCustomerId {
+      company
+      contact
+      email
+    }
+  }
+}

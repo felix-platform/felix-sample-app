@@ -1,0 +1,202 @@
+# 顧客管理デモ
+
+[開発手順｜請求書に備考を追加する](docs/steps.md) ・ [責務の早見表と処理の流れ](docs/development.md)
+
+顧客と請求書を管理し、Felix IdP にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。請求書の承認はカスタム Mutation で実行します。[設定](apps/api/felix.config.ts) の `engine.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](packages/engine/viewerPermissions.ts) が `engine.permissions` で読み込んだ [請求書の定義](apps/api/src/permissions/invoices.ts) の権限定義から `viewerCan...` フィールドを生成します。
+
+**認証**　[Felix IdP](https://github.com/felix-platform/felix-idp) の OIDC 認可コードフローと PKCE を使います。CRM に登録済みのユーザーだけがアクセスできます。
+
+![顧客管理システムの構成図。Felix IdP 認証、CRM の JWT、RLS と DBOS](docs/architecture.png)
+
+図中の Worker は `npm run worker` で `apps/api/felix.config.ts` を通して別プロセスで起動します。DB 定義、権限、Workflow は `apps/api/src` にまとめています。
+
+Hono は JWT を検証し、`users` と `roles` を照合します。PostGraphile の自動 CRUD と操作権限フィールド（`viewerCanXXX`）の対象は `customers` と `invoices` です。承認時は請求書の更新と `dbos` へのキュー登録を同じトランザクションで行い、コミット後に Worker がキューからジョブを取得します。
+
+## Felix IdP の接続設定
+
+1. IdP に CRM 専用のクライアントを登録し、コールバック URL を `<APP_ORIGIN>/auth/callback` に設定します。環境管理型の issuer は `https://<ホスト>/user_management/<環境のClient ID>` です。
+2. 下の初期化で作成したルートの `.env` に [設定例](.env.example) の `APP_ORIGIN`、`IDP_ISSUER`、`IDP_CLIENT_ID`、`IDP_CLIENT_SECRET` を設定します。後者2つはアプリの認証情報です。秘密値はブラウザに渡しません。ステージングでは HTTPS を使い、ローカル IdP でのみ開発用ループバック HTTP を使います。
+3. `openssl rand -hex 32` の出力を `.env` の `SESSION_SECRET` に設定します。環境別に生成し、同じ環境の全 API で共有してください。変更時は全員の再ログインが必要です。
+4. DB 移行後、管理者が検証済みの IdP の `sub` を使って次のように登録します。引数は順に sub、表示名、ロール、既存の担当者IDです。通常は最後の引数を省略し、新しいIDを生成します。ロールの既定値は MEMBER です。登録済みのロールコードを指定してください。
+
+```sh
+npm run user:add -- '<本人のsub>' 山田 MEMBER
+```
+
+`customers.owner` は `users.id` を参照します。移行時に未登録の担当者や seed のサンプル担当者がいる場合は、ログインできない仮ユーザーを作成します。顧客を持つユーザーの削除には先に担当変更が必要です。
+
+仮ユーザーに紐づける場合だけ、以下のように対象の担当者IDも指定します。これによりその担当者の既存データにアクセスできるため、別々の本人の sub を確認してから実行してください。
+
+```sh
+npm run user:add -- '<管理者のsub>' 佐藤 ADMIN sato
+npm run user:add -- '<一般ユーザーのsub>' 伊藤 MEMBER ito
+```
+
+[初期SQL](apps/api/migrations/0000_init.sql) でユーザーとロールを作成します。1ユーザーにつき1ロールで、`crm.users.role_id` が `crm.roles.id` を参照します。初期ロールは ADMIN と MEMBER です。
+
+[設定](apps/api/felix.config.ts) の `auth.users` と `auth.roles` にはスキーマ名を除いたテーブル名を指定します。`crm.users` の issuer と subject で利用者を特定し、権限と有効状態をリクエストごとに確認します。CRM のログアウトはブラウザの Cookie を削除します。別途コピーされた JWT は最長1時間有効です。IdP の SSO セッションは維持されます。
+
+### HTTPS の IdP をローカル開発で使う場合
+
+IdP に `https://127.0.0.1:5173/auth/callback` を登録し、`APP_ORIGIN=https://127.0.0.1:5173` を設定します。Vite はルートの `.local-tls/cert.pem` と `.local-tls/key.pem` があれば HTTPS を使います。開発用に信頼された証明書を配置してください。自己署名証明書ではブラウザに警告が表示されます。秘密鍵と `.env` はコミットしないでください。
+
+ステージングでは TLS 証明書の検証が必要です。シェルで `NODE_TLS_REJECT_UNAUTHORIZED=0` が設定済みの場合は、`NODE_TLS_REJECT_UNAUTHORIZED=1 npm start` で起動します。
+
+## ディレクトリ構成
+
+npm workspaces を使います。以下の手順はすべてリポジトリ直下で実行します。依存関係は各 workspace の package.json に定義し、ロックファイルと .env はルートに置きます。
+
+| 場所 | 役割 |
+|---|---|
+| [apps/web](apps/web) | React・Vite、Astryx・Tailwind CSS、TanStack Router・Query、GraphQL 操作と型生成 |
+| [apps/api](apps/api) | 認証とエンジンの設定、API の起動、請求書承認 |
+| [Worker](packages/sdk/worker.ts) | DBOS の定期実行と請求書集計 |
+| [packages/engine](packages/engine) | Hono の起動、PostGraphile の初期化、RLS 用の設定、操作権限フィールド、Drizzle 連携、スキーマ出力 |
+| [packages/sdk](packages/sdk) | [felix.config.ts](apps/api/felix.config.ts) を読み、[CLI](packages/sdk/cli.ts) から API・Worker 起動、DB 移行、型生成を実行 |
+| [packages/auth](packages/auth) | Felix IdP 連携、JWT、Cookie、Hono の認証ミドルウェア |
+| [apps/api/src/workflows](apps/api/src/workflows) | Workflow の実装と API・Worker 共通のキュー名、処理名、入出力型 |
+| [apps/api/src/db](apps/api/src/db) | API と Worker が共有するテーブル定義と DB 操作 |
+
+既存のチェックアウトを更新した場合も、最初に `npm ci` を実行してワークスペースをリンクしてください。旧版から更新する場合は、移行前に[既存DBの扱い](#初期化と既存dbの扱い)を確認してください。
+
+## ローカルで試す
+
+Node.js 22.20 以上、Docker Compose v2、openssl を使います。初回のみ以下を実行します。既存の `.env` は保持します。デモデータが不要なら `npm run seed` は省略できます。
+
+```sh
+if [ ! -e .env ]; then
+  pw=$(openssl rand -hex 20) || exit 1
+  printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgres://postgres:%s@127.0.0.1:55432/crm_demo\n' "$pw" "$pw" > .env
+fi
+npm ci
+docker compose up -d --wait
+npm run migrate
+npm run seed
+```
+
+[接続設定とユーザー登録](#felix-idp-の接続設定)を済ませ、`npm start` と `npm run dev` を別ターミナルで実行します。`APP_ORIGIN` の画面からログインします。別ユーザーの確認には別ブラウザプロファイルを使います。
+
+終了時は両方のターミナルで Ctrl+C を押し、`docker compose stop` を実行します。再開時は `docker compose up -d --wait` の後、別々のターミナルで `npm start` と `npm run dev` を実行します。
+
+## Felix CLI
+
+`npm ci` 後、ルートから `npm exec -- felix --help` でコマンド一覧を確認できます。CLI はルートの `.env` を読み込みます。既存の環境変数が優先されます。
+
+| npm | CLI（リポジトリのルートで実行） |
+|---|---|
+| `npm start` | `npm exec -- felix start` |
+| `npm run worker` | `npm exec -- felix worker` |
+| `npm run generate` | `npm exec -- felix generate` |
+| `npm run migrate` | `npm exec -- felix migrate` |
+| `npm run codegen` | `npm exec -- felix codegen` |
+
+スキーマだけ出力する場合は `npm exec -- felix export-schema` を使います。設定の明示例は `npm exec -- felix generate --config apps/api/felix.config.ts --name add_memo` です。
+
+## 初期化と既存DBの扱い
+
+- `npm run migrate` でスキーマを作成します。デモデータが必要な場合だけ `npm run seed` を実行します。[seed.ts](apps/api/src/db/scripts/seed.ts) は顧客が1件でもあれば追加をスキップします。
+- 旧 `0005_group_permission_conditions` まで適用済みの DB では、統合後の初期 SQL は再実行されません。既存の移行履歴は保持してください。
+- **旧版の途中で止まっている DB** は、[統合直前の版](https://github.com/ymktmk/test/tree/a6fac42) で先に `npm run migrate` を実行し、旧 0005 まで適用してください。移行履歴の最新時刻は `SELECT max(created_at) FROM drizzle.__drizzle_migrations` で確認できます。旧 0005 と新しい初期 SQL の値は `1797532305808` です。
+- さらに古い `0007_invoice_approval_policy` 以前の履歴やデフォルト権限の移行が未適用の場合は、先に [以前の移行手順](https://github.com/ymktmk/test/blob/a6fac42/README.md#初期化と既存dbの扱い) を確認してください。[当時の権限 SQL](https://github.com/ymktmk/test/blob/bcfc6e6/packages/db/migrations/0001_crm_default_privileges.sql) は旧ディレクトリにあります。
+
+## 実装
+
+[デフォルト権限](apps/api/migrations/0000_init.sql) の適用後、同じマイグレーションロールが `crm` に作る新規テーブルには `app_user` の CRUD 権限が自動で付きます。RLS はテーブルごとに定義してください。既存の請求書の列権限は維持します。
+
+既存DBでも API 更新前に `npm run migrate` を実行してください。Drizzle の適用後に [migrateDbos.ts](apps/api/src/db/scripts/migrateDbos.ts) が DBOS の管理テーブルを準備し、承認時のキュー登録に必要な列権限を `app_user` に付与します。
+
+- [apps/api/src/db/](apps/api/src/db/) と [テーブル別の権限設定](apps/api/src/permissions/) でテーブルと行単位のポリシーを定義。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/migrations/0000_init.sql) にロールの作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
+- [共通サーバー](packages/engine/server.ts) で Origin とセッションを検証し、[felix.config.ts](apps/api/felix.config.ts) の `engine.schema` で crm スキーマだけを公開します。DB ロールは app_user、app.owner は登録したユーザーID、app.user_role は ADMIN または MEMBER です。
+- [React 画面](apps/web/src/features) は Tailwind CSS と TanStack Router を使用。会社名から顧客詳細（`/customers/$id`）を開けます。
+- [TanStack Query](apps/web/src/features/customers/list/hooks.ts) は担当者別に GraphQL の取得結果をキャッシュし、変更後に該当担当者のデータを再取得します。
+
+## コードの整形と検査
+
+ルートで `npm run format` を実行すると、Prettier が `apps/` と `packages/` 配下の TypeScript、TSX、GraphQL、CSS、JSON などを一括整形します。書き換えずに確認する場合は `npm run format:check` を使います。[共通設定](.prettierrc.json) と [除外設定](.prettierignore) を使用し、GraphQL の生成物、DB 移行履歴、ビルド出力は整形しません。
+
+ルートで `npm run lint` を実行すると、[共通設定](eslint.config.ts) で `apps/web`、`apps/api`、`packages/*` の TypeScript・TSX を検査します。Web では React Hooks のルールも適用します。GraphQL の生成物とビルド出力は対象外です。警告が1件でもあると失敗します。型チェックは `npm run typecheck` で実行します。
+
+## フロントエンド開発
+
+API は 4080 番で起動します。[Vite](apps/web/vite.config.ts) は `/auth` と `/graphql` を API に転送します。ポートを変更する場合は Vite の環境変数 `API_PORT` を API の `PORT` に合わせてください。プレビュー時も公開 URL とコールバックを一致させます。
+
+別の静的ホストに配備する場合は `apps/web/dist/` を公開し、`/auth/*` と `/graphql` を API へ転送します。画面の直リンクには SPA 用に `index.html` を返す設定が必要です。
+
+## GraphQL と TypeScript
+
+画面ごとの `query.graphql` で取得項目を指定し、複数画面で使う請求書の項目は [InvoiceSummary.graphql](apps/web/src/features/invoices/components/InvoiceSummary.graphql) にまとめています。
+
+| 操作 | GraphQL の定義 |
+|---|---|
+| 顧客の登録・更新・削除 | [CustomerEditor.graphql](apps/web/src/features/customers/components/CustomerEditor.graphql) |
+| 請求書の登録・更新・削除、請求先候補の取得 | [InvoiceEditor.graphql](apps/web/src/features/invoices/components/InvoiceEditor.graphql) |
+| 請求書の承認 | [approve.graphql](apps/web/src/features/invoices/detail/approve.graphql) |
+
+Codegen が生成するのは [TypeScript の型と型付きドキュメント](apps/web/src/generated/) です。生成物は Git に含まれるため、初回起動時の再生成は不要です。画面のデータ取得には API と DB が必要です。[画面ごとの Hooks](apps/web/src/features/invoices/detail/hooks.ts) は手書きで、[queryFor](apps/web/src/shared/queries.ts) が通信とキャッシュキーの組み立てを共通化しています。
+
+マイグレーション済み DB から [SDK](packages/sdk/index.ts) が [felix.config.ts](apps/api/felix.config.ts) と同じ階層を基準に `../web/schema.graphql` にスキーマを書き出します。Codegen に API 起動やログインは不要です。
+
+```sh
+npm run codegen
+npm run build
+```
+
+`npm run build` は型チェックと Vite ビルドを実行します。型チェックのみなら `npm run typecheck`。操作を変更したときは `apps/web/src/generated/` も再生成して一緒にコミットします。
+
+## 顧客と請求書
+
+既存環境では `npm run migrate` 後にサーバーを再起動してください。佐藤の青葉商事の「2件 / 110,000円」を開くと、発行日・件名・金額が見えます。[請求書一覧](http://127.0.0.1:5173/invoices)では件名・請求先で検索できます。件名から詳細を開いて編集・削除できます。新規登録は一覧と顧客詳細の両方から可能です。金額は正の整数（円）です。請求書がある顧客の削除は外部キーで制限します。
+
+[請求書定義](apps/api/src/db/invoices.ts) の customer_id が [顧客](apps/api/src/db/customers.ts) の id を参照します。PostGraphile が外部キーを読み、次の関連フィールドを生成します。ログイン済みの画面から同一オリジンで `POST /graphql` に JSON を送ります。
+
+```graphql
+query {
+  allCustomers {
+    nodes {
+      company
+      invoicesByCustomerId {
+        nodes {
+          issuedOn
+          title
+          amount
+          viewerCanUpdate
+          viewerCanDelete
+          viewerCanApprove
+        }
+      }
+    }
+  }
+}
+```
+
+請求書に担当者のコピーは持たせず、顧客の RLS で見える行に紐づく請求書だけを読み書きできます。
+
+[請求書詳細](apps/web/src/features/invoices/detail/query.graphql)では GraphQL の `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` で編集・削除・承認ボタンを出し分けます。[definePermissions による請求書の権限定義](apps/api/src/permissions/invoices.ts) を移行SQLの生成時と [GraphQL の取得SQLの組み立て時](packages/engine/viewerPermissions.ts) に使います。権限条件を変更したときは、DB への移行適用と API 再起動の両方が必要です。[表示と RLS の共通ルール](docs/development.md#操作ボタンの表示を変更する) を参照してください。
+
+### 画面を追加するときの配置
+
+- `apps/web/src/features/<機能名>/<画面名>/` に `page.tsx`、`query.graphql`、`hooks.ts` をまとめます。例は `customers/list/` と `customers/detail/` です。操作名と Fragment 名は全ファイルを通して一意にします。
+- 複数画面で使う表示項目は、その表示を担当するコンポーネントの隣で Fragment にします。各画面は必要な項目のみ選択します。
+- 取得処理は画面ごとの `hooks.ts`、登録・編集ダイアログと保存処理は各機能の `components/`、共通の通信設定と担当者コンテキストは `shared/` に置きます。
+- ルートは `main.tsx` に追加します。GraphQL ファイルは Codegen が自動収集するため、ファイルごとの設定追加は不要です。
+
+## 請求書の承認
+
+ADMIN（例では佐藤）で請求書詳細を開き、「承認する」から内容を確認します。承認は取り消せないため、繰り返し試す場合は新規請求書で実行してください。MEMBER（例では伊藤）には承認権限がありません。両者とも他の担当者の請求書にはアクセスできません。
+
+- 通常の CRUD と承認は同じ DB ロール `app_user` で実行します。[承認ポリシー](apps/api/migrations/0000_init.sql) は `npm run migrate` で適用します。
+- [カスタムMutation](apps/api/src/resolvers/approveInvoice.ts) は確認内容と一致する未承認の行を Drizzle で更新します。承認権限は RLS が判定し、DB の権限エラー時はロールバック後に `false` を返します。
+- [RLS](apps/api/src/permissions/invoices.ts) は担当顧客の未承認分だけ更新を許可します。承認する場合は実行者が ADMIN で、承認者が実行者と一致し、承認日時が入っていることを検査します。承認後は請求書の更新・削除を拒否します。
+- 通常の GraphQL 登録・更新からは [PostGraphile の列設定](apps/api/migrations/0000_init.sql) で承認列を除外しています。直接 SQL を実行できる場合は担当者設定を変更できるため、クライアントに DB 接続を渡さないでください。
+
+### 承認後のPDFとメール下書き
+
+別ターミナルで `npm run worker` を起動してから画面で承認します。承認と同じトランザクションで DBOS に処理を登録し、Worker が `apps/api/output/<請求書ID>/` に日本語の `invoice.pdf` と、それを添付した `draft.eml` を生成します。外部送信は行いません。生成物には顧客情報が含まれるため Git の対象外です。
+
+承認成功はキュー登録までを示します。登録失敗時は承認も取り消されますが、登録後のファイル生成に失敗しても承認は維持されます。直接 SQL で承認した場合は起動しません。
+
+## 請求書集計を試す
+
+初期化後、別ターミナルで `npm run worker` を起動します。通常の画面操作には不要です。Worker は毎日日本時間9時に担当者別に全期間の請求書を集計してログに出します。メール送信は行いません。
+
+DBOS の実行履歴は業務データと同じ `DATABASE_URL` の DB 内の `dbos` スキーマに保存されます。接続 URL にはユーザー名を含めてください。

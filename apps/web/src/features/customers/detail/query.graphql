@@ -1,0 +1,12 @@
+query CustomerDetail($rowId: UUID!) {
+  customerByRowId(rowId: $rowId) {
+    company
+    contact
+    email
+    invoicesByCustomerId {
+      nodes {
+        ...InvoiceSummary
+      }
+    }
+  }
+}

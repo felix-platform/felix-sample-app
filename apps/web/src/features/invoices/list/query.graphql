@@ -1,0 +1,11 @@
+query Invoices {
+  allInvoices {
+    nodes {
+      ...InvoiceSummary
+      customerId
+      customerByCustomerId {
+        company
+      }
+    }
+  }
+}

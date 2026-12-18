@@ -1,0 +1,27 @@
+import { sql } from "drizzle-orm";
+import { text, uuid, check } from "drizzle-orm/pg-core";
+
+import { crm } from "./namespace.ts";
+import { users } from "./users.ts";
+import { permissions } from "../permissions/customers.ts";
+
+export const customers = crm.table(
+  "customers",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    company: text().notNull(),
+    contact: text().notNull(),
+    email: text().notNull(),
+    owner: text()
+      .notNull()
+      .default(sql`current_setting('app.owner', true)`)
+      .references(() => users.id, { onDelete: "restrict" }),
+  },
+  (t) => [
+    check(
+      "required_fields",
+      sql`trim(${t.company}) <> '' and trim(${t.contact}) <> '' and position('@' in ${t.email}) > 1`,
+    ),
+    ...permissions.policies(t),
+  ],
+);

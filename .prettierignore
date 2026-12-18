@@ -1,0 +1,5 @@
+**/dist/
+apps/web/src/generated/
+apps/api/migrations/
+package-lock.json
+apps/*/output/
