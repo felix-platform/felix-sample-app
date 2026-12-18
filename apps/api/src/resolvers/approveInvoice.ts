@@ -3,6 +3,13 @@ import { and, eq, isNull } from "drizzle-orm";
 import { invoices } from "../db/invoices.ts";
 import { prepareInvoice } from "../workflows/invoices/prepareInvoice.ts";
 
+const notApproved = {
+  success: false,
+  invoiceId: null,
+  approvedBy: null,
+  approvedAt: null,
+};
+
 export default defineMutation({
   name: "approveInvoice",
   table: "invoices",
@@ -13,8 +20,13 @@ export default defineMutation({
     title: "String!",
     issuedOn: "Date!",
   },
-  returns: "Boolean!",
-  onForbidden: () => false,
+  returns: {
+    success: "Boolean!",
+    invoiceId: "UUID",
+    approvedBy: "String",
+    approvedAt: "String",
+  },
+  onForbidden: () => notApproved,
   async resolve(input, ctx) {
     const [invoice] = await ctx.db
       .update(invoices)
@@ -29,10 +41,21 @@ export default defineMutation({
           eq(invoices.issuedOn, input.issuedOn),
         ),
       )
-      .returning({ id: invoices.id });
-    if (!invoice) return false;
+      .returning({
+        id: invoices.id,
+        approvedBy: invoices.approvedBy,
+        approvedAt: invoices.approvedAt,
+      });
+    if (!invoice) return notApproved;
+    if (invoice.approvedAt == null || invoice.approvedBy == null)
+      throw Error("更新した請求書の承認情報を取得できませんでした");
 
     await ctx.enqueue(prepareInvoice, invoice.id, ctx.user.id);
-    return true;
+    return {
+      success: true,
+      invoiceId: invoice.id,
+      approvedBy: invoice.approvedBy,
+      approvedAt: invoice.approvedAt.toISOString(),
+    };
   },
 });

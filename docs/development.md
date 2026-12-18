@@ -115,10 +115,11 @@ Vite は `/auth` と `/graphql` を API に転送する。
 
 1. [詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanApprove` が真のときに承認ボタンを表示する。[approve.graphql](../apps/web/src/features/invoices/detail/approve.graphql) が確認時の ID、顧客ID、金額、件名、発行日を送る。
 2. [Resolver](../apps/api/src/resolvers/approveInvoice.ts) は [defineMutation](https://github.com/felix-platform/felix/blob/v0.10.0/packages/sdk/mutation.ts) から渡される `ctx.db` を使う。別接続を開くとリクエストのロールや担当者設定を引き継げない。
-3. Resolver は `ctx.user.id` を承認者として、未承認かつ確認内容が一致する行を更新する。確認後に金額が変われば更新は0件となり `false` が返る。
-4. RLS は担当顧客に限定し、更新前は未承認であること、更新後は未承認のままかADMIN 本人が承認日時と自分の名前を記録したことを検査する。承認済みの請求書は編集・削除できない。DB の権限エラー（SQLSTATE `42501`）はロールバック後に `false` へ変換し、その他の例外は再送出する。
+3. Resolver は `ctx.user.id` を承認者として、未承認かつ確認内容が一致する行を更新する。Drizzle の `.returning()` で更新した行の ID、承認者 ID、承認日時を取得する。確認後の金額変更や二重承認で更新が0件なら、キューに登録しない。
+4. RLS は担当顧客に限定し、更新前は未承認であること、更新後は未承認のままか、ADMIN 本人が承認日時と自分のユーザー ID を記録したことを検査する。承認済みの請求書は編集・削除できない。DB の権限エラー（SQLSTATE `42501`）ではロールバック後に `onForbidden` を呼び、その他の例外は再送出する。
 5. PostGraphile の通常の登録・更新入力には承認列を含めない。承認者権限を持つ直接の SQL 更新と Resolver 経由の更新は RLS では区別しない。確認内容との照合は Resolver が担う。
-6. 画面は承認の成否にかかわらず担当者の顧客・請求書キャッシュを無効化する。
+6. `approveInvoice` は `ApproveInvoiceResult!` を返す。更新とキュー登録に成功すると `success` は `true` になり、`invoiceId`、`approvedBy`、`approvedAt`（ISO 8601 文字列）が入る。更新が0件のときと `onForbidden` では `success` が `false`、ほかの3項目が `null` になる。
+7. [useApproveInvoice](../apps/web/src/features/invoices/detail/hooks.ts) は `success`、請求書 ID の一致、承認者と日時の有無を確認する。成否にかかわらず顧客・請求書のキャッシュを無効化する。成功時は再取得を待たずに承認者と日時を表示する。失敗時は再取得が終わるまで操作を無効にする。
 
 **信頼する範囲**　直接 SQL を実行できる人はセッション設定値を変更できる。DB 接続情報はブラウザに渡さない。CRM 側の即時停止には `crm.users.active` を false にする。
 

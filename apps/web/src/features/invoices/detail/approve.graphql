@@ -1,3 +1,8 @@
 mutation ApproveInvoice($input: ApproveInvoiceInput!) {
-  approveInvoice(input: $input)
+  approveInvoice(input: $input) {
+    success
+    invoiceId
+    approvedBy
+    approvedAt
+  }
 }

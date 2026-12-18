@@ -23,13 +23,22 @@ export function useApproveInvoice(owner: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (input: ApproveInvoiceInput) => {
-      const result = await api.request(ApproveInvoiceDocument, {
-        input,
-      });
-      if (!result.approveInvoice) throw Error("承認できませんでした");
+      const { approveInvoice: result } = await api.request(
+        ApproveInvoiceDocument,
+        { input },
+      );
+      if (
+        !result.success ||
+        result.invoiceId !== input.rowId ||
+        result.approvedBy == null ||
+        result.approvedAt == null
+      )
+        throw Error("承認できませんでした");
+      return result;
     },
-    onSettled: async () => {
-      await invalidateCrmQueries(client, owner);
+    onSettled: (result) => {
+      const refresh = invalidateCrmQueries(client, owner);
+      if (!result) return refresh;
     },
   });
 }

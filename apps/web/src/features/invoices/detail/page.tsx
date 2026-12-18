@@ -1,4 +1,5 @@
 import { useState, useContext } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import {
   AlertDialog,
@@ -26,6 +27,9 @@ export function InvoiceDetail() {
   >(null);
   const change = useInvoiceChange(owner);
   const approval = useApproveInvoice(owner);
+  const confirmed =
+    approval.data?.invoiceId === invoice?.rowId ? approval.data : undefined;
+  const approvalInfo = confirmed ?? invoice;
   const busy = approval.isPending || change.isPending;
   function remove() {
     if (invoice)
@@ -51,7 +55,7 @@ export function InvoiceDetail() {
                 <Heading level={1} type="display-3">
                   {invoice.title}
                 </Heading>
-                <ApprovalBadge at={invoice.approvedAt} />
+                <ApprovalBadge at={approvalInfo?.approvedAt ?? null} />
               </div>
               <p className="text-slate-500 mt-2">発行日　{invoice.issuedOn}</p>
               <dl className="my-6 border-y border-slate-200 py-6 grid gap-5 sm:grid-cols-2">
@@ -77,53 +81,71 @@ export function InvoiceDetail() {
                   </dd>
                 </div>
               </dl>
-              {invoice.approvedAt && (
-                <p>
-                  承認者　
-                  {invoice.approvedBy}
-                  　／　承認日時　
-                  {new Date(invoice.approvedAt).toLocaleString("ja-JP")}
-                </p>
-              )}
-              <div className="flex flex-wrap items-center gap-3">
-                {invoice.viewerCanDelete && (
-                  <div className="mr-auto">
+              {approvalInfo?.approvedAt ? (
+                <Banner
+                  role="status"
+                  status="success"
+                  title={confirmed ? "請求書を承認しました" : "承認情報"}
+                  description={
+                    <span className="flex flex-wrap gap-x-6 gap-y-1">
+                      <span className="break-all">
+                        承認者　{approvalInfo.approvedBy}
+                      </span>
+                      <span>
+                        承認日時
+                        <time
+                          className="ml-3"
+                          dateTime={approvalInfo.approvedAt}
+                        >
+                          {new Date(approvalInfo.approvedAt).toLocaleString(
+                            "ja-JP",
+                          )}
+                        </time>
+                      </span>
+                    </span>
+                  }
+                />
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  {invoice.viewerCanDelete && (
+                    <div className="mr-auto">
+                      <Button
+                        label="削除"
+                        variant="destructive"
+                        isDisabled={busy}
+                        onClick={() => setDeleting(true)}
+                      />
+                    </div>
+                  )}
+                  {invoice.viewerCanUpdate && (
                     <Button
-                      label="削除"
-                      variant="destructive"
+                      label="編集"
+                      variant="secondary"
                       isDisabled={busy}
-                      onClick={() => setDeleting(true)}
+                      onClick={() => setEditing(true)}
                     />
-                  </div>
-                )}
-                {invoice.viewerCanUpdate && (
-                  <Button
-                    label="編集"
-                    variant="secondary"
-                    isDisabled={busy}
-                    onClick={() => setEditing(true)}
-                  />
-                )}
-                {invoice.viewerCanApprove ? (
-                  <Button
-                    label="承認する"
-                    variant="primary"
-                    isDisabled={busy}
-                    onClick={() =>
-                      setReview({
-                        rowId: id,
-                        customerId: invoice.customerId,
-                        amount: invoice.amount,
-                        title: invoice.title,
-                        issuedOn: invoice.issuedOn,
-                        company: invoice.customerByCustomerId?.company ?? "",
-                      })
-                    }
-                  />
-                ) : (
-                  !invoice.approvedAt && <p>承認権限がありません</p>
-                )}
-              </div>
+                  )}
+                  {invoice.viewerCanApprove ? (
+                    <Button
+                      label="承認する"
+                      variant="primary"
+                      isDisabled={busy}
+                      onClick={() =>
+                        setReview({
+                          rowId: invoice.rowId,
+                          customerId: invoice.customerId,
+                          amount: invoice.amount,
+                          title: invoice.title,
+                          issuedOn: invoice.issuedOn,
+                          company: invoice.customerByCustomerId?.company ?? "",
+                        })
+                      }
+                    />
+                  ) : (
+                    <p>承認権限がありません</p>
+                  )}
+                </div>
+              )}
               {invoice.viewerCanApprove && review && (
                 <AlertDialog
                   isOpen
@@ -166,10 +188,15 @@ export function InvoiceDetail() {
                 />
               )}
               {change.error && <p role="alert">削除できませんでした。</p>}
-              {approval.error && (
-                <p role="alert">
-                  承認できませんでした。最新の請求内容と権限を確認してください。
-                </p>
+              {approval.error && approval.variables.rowId === invoice.rowId && (
+                <div className="mt-4">
+                  <Banner
+                    role="alert"
+                    status="error"
+                    title="承認できませんでした"
+                    description="最新の請求内容と承認権限を確認してください。"
+                  />
+                </div>
               )}
             </>
           ) : isPending ? (

@@ -194,9 +194,24 @@ query CustomerInvoicesAndStats($rowId: UUID!) {
 ADMIN（例では佐藤）で請求書詳細を開き、「承認する」から内容を確認します。承認は取り消せないため、繰り返し試す場合は新規請求書で実行してください。MEMBER（例では伊藤）には承認権限がありません。両者とも他の担当者の請求書にはアクセスできません。
 
 - 通常の CRUD と承認は同じ DB ロール `app_user` で実行します。[承認ポリシー](apps/api/migrations/0000_init.sql) は `npm run migrate` で適用します。
-- [カスタムMutation](apps/api/src/resolvers/approveInvoice.ts) は確認内容と一致する未承認の行を Drizzle で更新します。承認権限は RLS が判定し、DB の権限エラー時はロールバック後に `false` を返します。
+- [カスタムMutation](apps/api/src/resolvers/approveInvoice.ts) は確認内容と一致する未承認の行を Drizzle で更新します。更新した行から請求書 ID、承認者 ID、承認日時を取得します。
 - [RLS](apps/api/src/permissions/invoices.ts) は担当顧客の未承認分だけ更新を許可します。承認する場合は実行者が ADMIN で、承認者が実行者と一致し、承認日時が入っていることを検査します。承認後は請求書の更新・削除を拒否します。
 - 通常の GraphQL 登録・更新からは [PostGraphile の列設定](apps/api/migrations/0000_init.sql) で承認列を除外しています。直接 SQL を実行できる場合は担当者設定を変更できるため、クライアントに DB 接続を渡さないでください。
+
+[承認操作](apps/web/src/features/invoices/detail/approve.graphql) の戻り値は `ApproveInvoiceResult!` です。以前の Boolean 版を使うクライアントも、次のように取得したい項目を指定してください。
+
+```graphql
+mutation ApproveInvoice($input: ApproveInvoiceInput!) {
+  approveInvoice(input: $input) {
+    success
+    invoiceId
+    approvedBy
+    approvedAt
+  }
+}
+```
+
+成功時は `success` が `true` になり、詳細画面に承認者 ID と承認日時（API では ISO 8601、画面では現地時刻）が表示されます。権限不足、確認後の内容変更、二重承認の場合は `success` が `false`、残りの3項目は `null` です。
 
 ### 承認後のPDFとメール下書き
 

@@ -169,7 +169,7 @@ git diff --check
 1. [invoices.ts](../apps/api/src/permissions/invoices.ts) の `rules` を編集する。たとえば承認者を変える場合は、`viewerCanApprove` と更新後の検査に共通の `update.actions.Approve.allow` を変更する。
 2. `npm run generate` で [definePermissions の設定](../apps/api/src/permissions/invoices.ts) から生成されたポリシーの差分を確認する。手順3に沿って移行し、API を再起動する。
 3. [viewerPermissionsPlugin.ts](https://github.com/felix-platform/felix/blob/v0.10.0/packages/engine/viewerPermissionsPlugin.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
-4. 画面を再読み込みして表示を確認する。権限のない担当者で承認 Mutation を直接呼び出しても `false` が返り、請求書が未承認のままか確認する。
+4. 画面を再読み込みして表示を確認する。権限のない担当者で承認 Mutation を直接呼び出し、`success` が `false`、ほかの3項目が `null` で、請求書が未承認のままか確認する。
 
 ### 新しい viewerCan フィールドを追加する
 
@@ -189,12 +189,23 @@ git diff --check
 
 ### 承認のような業務操作を追加する
 
-このサンプルの `approveInvoice` は成否を `Boolean!` で返す。更新結果も必要な場合は `returns: { changed: "Boolean!", rowId: "UUID" }`、一括更新なら `returns: [{ rowId: "UUID!" }]` のように定義できる。オブジェクトを返す場合は GraphQL の操作に取得項目を指定し、`resolve` と `onForbidden` の戻り値を同じ型にそろえる。[SDK の実装例](https://github.com/felix-platform/felix/blob/v0.10.0/README.md#業務用の-mutation-を追加する)を参照する。
+このサンプルでは `defineMutation` の `returns` から `ApproveInvoiceResult!` が生成される。`resolve` と `onForbidden` の戻り値を同じ形にそろえ、[GraphQL の操作](../apps/web/src/features/invoices/detail/approve.graphql) に取得項目を書く。
+
+```typescript
+returns: {
+  success: "Boolean!",
+  invoiceId: "UUID",
+  approvedBy: "String",
+  approvedAt: "String",
+},
+```
+
+一括更新では `returns: [{ rowId: "UUID!" }]` のように配列も指定できる。[SDK の実装例](https://github.com/felix-platform/felix/blob/v0.10.0/README.md#業務用の-mutation-を追加する)を参照する。
 
 1. [approveInvoice.ts](../apps/api/src/resolvers/approveInvoice.ts) を参考に `apps/api/src/resolvers/` に入力型、Mutation、更新条件を書く。確認した値が変わっていたら更新しない。今回の備考も承認対象にする場合は確認画面、送信値、入力型、NULL を考慮した更新条件のすべてに含める。
 2. [defineMutation](https://github.com/felix-platform/felix/blob/v0.10.0/packages/sdk/mutation.ts) の `resolve(input, ctx)` で、`ctx.db` から更新し、`ctx.user.id` で実行者を取得する。Workflow は `await ctx.enqueue(...)` で同じトランザクションに登録する。承認例では [初期SQL](../apps/api/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
 3. `apps/api/src/resolvers/` 配下で `defineMutation({...})` の戻り値を default export する。[設定](../apps/api/felix.config.ts) の `engine.resolvers` に一致するファイルは API 再起動時と `npm run codegen` 時に読み込まれる。[approve.graphql](../apps/web/src/features/invoices/detail/approve.graphql) のように操作を書き、型生成、Hook、ボタンの順でつなぐ。
-4. 正常系、権限のない担当者、二重実行、確認後の変更、通常 CRUD による迂回をテストする。
+4. 承認成功時に、返された請求書 ID と更新対象が一致し、承認者 ID と日時が画面に表示されることを確認する。権限不足、二重実行、確認後の変更では更新やキュー登録が増えないこと、通常 CRUD から承認列を変更できないことも確認する。
 
 ### 定期処理を追加する
 

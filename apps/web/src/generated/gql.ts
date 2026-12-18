@@ -19,7 +19,7 @@ type Documents = {
     "query Customers {\n  allCustomers {\n    nodes {\n      rowId\n      ...CustomerEditorFields\n    }\n  }\n  invoiceStats {\n    customerId\n    invoiceCount\n    approvedCount\n    totalYen\n  }\n}": typeof types.CustomersDocument,
     "query InvoiceCustomers {\n  allCustomers {\n    nodes {\n      rowId\n      company\n      contact\n    }\n  }\n}\n\nmutation CreateInvoice($input: CreateInvoiceInput!) {\n  createInvoice(input: $input) {\n    invoice {\n      rowId\n    }\n  }\n}\n\nmutation UpdateInvoice($input: UpdateInvoiceInput!) {\n  updateInvoice(input: $input) {\n    invoice {\n      rowId\n    }\n  }\n}\n\nmutation DeleteInvoice($input: DeleteInvoiceInput!) {\n  deleteInvoice(input: $input) {\n    deletedInvoiceId\n  }\n}": typeof types.InvoiceCustomersDocument,
     "fragment InvoiceSummary on Invoice {\n  id\n  rowId\n  approvedAt\n  title\n  amount\n  issuedOn\n}\n\nquery CustomerInvoices($customerId: UUID!) {\n  allInvoices(condition: {customerId: $customerId}) {\n    nodes {\n      ...InvoiceSummary\n    }\n  }\n}": typeof types.InvoiceSummaryFragmentDoc,
-    "mutation ApproveInvoice($input: ApproveInvoiceInput!) {\n  approveInvoice(input: $input)\n}": typeof types.ApproveInvoiceDocument,
+    "mutation ApproveInvoice($input: ApproveInvoiceInput!) {\n  approveInvoice(input: $input) {\n    success\n    invoiceId\n    approvedBy\n    approvedAt\n  }\n}": typeof types.ApproveInvoiceDocument,
     "query InvoiceDetail($rowId: UUID!) {\n  invoiceByRowId(rowId: $rowId) {\n    ...InvoiceSummary\n    approvedBy\n    viewerCanUpdate\n    viewerCanDelete\n    viewerCanApprove\n    customerId\n    customerByCustomerId {\n      company\n      contact\n      email\n    }\n  }\n}": typeof types.InvoiceDetailDocument,
     "query Invoices {\n  allInvoices {\n    nodes {\n      ...InvoiceSummary\n      customerId\n      customerByCustomerId {\n        company\n      }\n    }\n  }\n}": typeof types.InvoicesDocument,
 };
@@ -29,7 +29,7 @@ const documents: Documents = {
     "query Customers {\n  allCustomers {\n    nodes {\n      rowId\n      ...CustomerEditorFields\n    }\n  }\n  invoiceStats {\n    customerId\n    invoiceCount\n    approvedCount\n    totalYen\n  }\n}": types.CustomersDocument,
     "query InvoiceCustomers {\n  allCustomers {\n    nodes {\n      rowId\n      company\n      contact\n    }\n  }\n}\n\nmutation CreateInvoice($input: CreateInvoiceInput!) {\n  createInvoice(input: $input) {\n    invoice {\n      rowId\n    }\n  }\n}\n\nmutation UpdateInvoice($input: UpdateInvoiceInput!) {\n  updateInvoice(input: $input) {\n    invoice {\n      rowId\n    }\n  }\n}\n\nmutation DeleteInvoice($input: DeleteInvoiceInput!) {\n  deleteInvoice(input: $input) {\n    deletedInvoiceId\n  }\n}": types.InvoiceCustomersDocument,
     "fragment InvoiceSummary on Invoice {\n  id\n  rowId\n  approvedAt\n  title\n  amount\n  issuedOn\n}\n\nquery CustomerInvoices($customerId: UUID!) {\n  allInvoices(condition: {customerId: $customerId}) {\n    nodes {\n      ...InvoiceSummary\n    }\n  }\n}": types.InvoiceSummaryFragmentDoc,
-    "mutation ApproveInvoice($input: ApproveInvoiceInput!) {\n  approveInvoice(input: $input)\n}": types.ApproveInvoiceDocument,
+    "mutation ApproveInvoice($input: ApproveInvoiceInput!) {\n  approveInvoice(input: $input) {\n    success\n    invoiceId\n    approvedBy\n    approvedAt\n  }\n}": types.ApproveInvoiceDocument,
     "query InvoiceDetail($rowId: UUID!) {\n  invoiceByRowId(rowId: $rowId) {\n    ...InvoiceSummary\n    approvedBy\n    viewerCanUpdate\n    viewerCanDelete\n    viewerCanApprove\n    customerId\n    customerByCustomerId {\n      company\n      contact\n      email\n    }\n  }\n}": types.InvoiceDetailDocument,
     "query Invoices {\n  allInvoices {\n    nodes {\n      ...InvoiceSummary\n      customerId\n      customerByCustomerId {\n        company\n      }\n    }\n  }\n}": types.InvoicesDocument,
 };
@@ -71,7 +71,7 @@ export function graphql(source: "fragment InvoiceSummary on Invoice {\n  id\n  r
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "mutation ApproveInvoice($input: ApproveInvoiceInput!) {\n  approveInvoice(input: $input)\n}"): (typeof documents)["mutation ApproveInvoice($input: ApproveInvoiceInput!) {\n  approveInvoice(input: $input)\n}"];
+export function graphql(source: "mutation ApproveInvoice($input: ApproveInvoiceInput!) {\n  approveInvoice(input: $input) {\n    success\n    invoiceId\n    approvedBy\n    approvedAt\n  }\n}"): (typeof documents)["mutation ApproveInvoice($input: ApproveInvoiceInput!) {\n  approveInvoice(input: $input) {\n    success\n    invoiceId\n    approvedBy\n    approvedAt\n  }\n}"];
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
