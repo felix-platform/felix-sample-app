@@ -6,7 +6,7 @@ import {
 import { and, eq, isNull } from "drizzle-orm";
 import { context } from "postgraphile/grafast";
 import { invoices } from "../db/invoices.ts";
-import { transactionDb } from "@felix/sdk";
+import { createDrizzle } from "@felix/sdk";
 import { extendSchema } from "postgraphile/utils";
 import { sideEffectWithPgClient } from "postgraphile/@dataplan/pg";
 
@@ -37,7 +37,7 @@ export const ApproveInvoicePlugin = extendSchema(({ pgResources }) => ({
 
               try {
                 return await client.withTransaction(async (tx) => {
-                  const db = transactionDb(tx);
+                  const db = createDrizzle(tx);
 
                   const updated = await db
                     .update(invoices)
