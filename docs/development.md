@@ -14,7 +14,7 @@ Hono は JWT を検証し、`users` と `roles` を照合します。PostGraphil
 
 初回は [README の起動手順](../README.md#ローカルで試す) に沿ってルートに `.env` を用意し、`npm ci` と `docker compose up -d --wait` を実行する。以下のコマンドもリポジトリ直下で実行する。
 
-1. 新規 DB は `npm run migrate` で構築する。既存 DB は先に[移行手順](../README.md#旧版からの移行)を確認する。顧客4件・請求書3件のサンプルを使う場合だけ、続けて `npm run seed` を実行する。
+1. 新規 DB は `npm run migrate` で構築し、`npm run seed` で初期ロールとデモデータ（顧客4件・請求書3件）を登録する。既存 DB は先に[移行手順](../README.md#旧版からの移行)を確認する。
 2. [ユーザーの事前登録](../README.md#ユーザーの事前登録)に従い、最初の管理者を `npx felix user create --email admin@example.com --role ADMIN` で登録する。本人のメールを指定する。IdP アカウントは前後どちらの順でも作成できる。
 3. `npm start` で [Hono と PostGraphile](https://github.com/felix-platform/felix/blob/v0.28.0/packages/engine/httpServer.ts) を起動する。API の既定の接続先は `http://127.0.0.1:4080/graphql`。画面の配信は行わない。
 4. 別のターミナルで `npm run dev` を実行し、Vite が表示した URL から [請求書一覧](http://127.0.0.1:5173/invoices) を開く。ビルド結果を確認する場合は `npm run build` の後に `npm run preview` を実行する（通常 4173 番）。
@@ -97,7 +97,7 @@ WHERE c.owner = demo.id AND demo.id = :'demo'
 
 デフォルト権限を含む移行履歴を [0000_init.sql](../apps/api/src/db/migrations/0000_init.sql) に統合した。テーブル、外部キー、インデックス、RLS、`app_user` の権限、PostGraphile の承認列設定をこの1本で作成する。
 
-[index.ts](../apps/api/src/db/seeds/index.ts) は DB 接続とトランザクションを管理する。ロールは [masters.ts](../apps/api/src/db/seeds/masters.ts) に、デモ用の仮ユーザー・顧客・請求書は [demo.ts](../apps/api/src/db/seeds/demo.ts) に記述する。
+[index.ts](../apps/api/src/db/seeds/index.ts) は DB 接続とトランザクションを管理する。`crm.roles` に登録する初期ロールは [masters.ts](../apps/api/src/db/seeds/masters.ts) に、デモ用の仮ユーザー・顧客・請求書は [demo.ts](../apps/api/src/db/seeds/demo.ts) に記述する。デモデータを入れない環境では、初期化処理から `seedMasters(tx)` だけを呼び出す。
 
 - **既存DB**　旧 `0003_email_login` と統合後の `0000_init` は `_journal.json` の `when` が同じなので、旧 `0003` まで適用済みの DB に初期 SQL は再適用されない。旧 `0000`〜`0002` で止まっている場合は[移行手順](../README.md#旧版からの移行)を参照する。
 - **新規テーブル**　同じロールで作る `crm` のテーブルには `app_user` の CRUD 権限が自動付与される。自動 CRUD を GraphQL に公開する場合は `graphql.expose` に追加する。列を制限する場合は同じ移行でテーブル単位の対象権限を REVOKE してから、許可列だけに GRANT する。既存の `crm.invoices` は列単位のまま維持する。

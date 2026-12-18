@@ -26,8 +26,6 @@ CREATE TABLE "crm"."users" (
 --> statement-breakpoint
 REVOKE ALL ON crm.users, crm.roles FROM app_user, PUBLIC;
 --> statement-breakpoint
-INSERT INTO crm.roles (code) VALUES ('ADMIN'), ('MEMBER');
---> statement-breakpoint
 COMMENT ON TABLE crm.roles IS '@behavior -*';
 --> statement-breakpoint
 COMMENT ON TABLE crm.users IS '@behavior -*';

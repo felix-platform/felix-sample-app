@@ -25,7 +25,9 @@ Hono は JWT を検証し、`users` と `roles` を照合します。PostGraphil
 
 ### ユーザーの事前登録
 
-CRM と IdP の登録順は自由です。最初の管理者も同じ手順で作成します。`npm run migrate` の後、DB に書き込める管理者がリポジトリ直下で実行します。登録に必要な接続設定は `DATABASE_URL` だけです。API と Worker は停止したままで構いません。
+CRM と IdP の登録順は自由です。`felix user create` には `crm.roles` に登録済みのロールを指定します。新規 DB では先に `npm run migrate`、`npm run seed` の順で実行してください。
+
+最初の管理者も次のコマンドで登録できます。DB への書き込み権限を持つ運用者がリポジトリ直下で実行してください。必要な接続設定は `DATABASE_URL` だけです。API と Worker は停止したままで構いません。
 
 ```sh
 npx felix user create --email admin@example.com --role ADMIN
@@ -75,7 +77,7 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 
 ## ローカルで試す
 
-Node.js 22.20 以上、Docker Compose v2、openssl を使います。初回のみ以下を実行します。既存の `.env` は保持します。デモデータが不要なら `npm run seed` は省略できます。
+Node.js 22.20 以上、Docker Compose v2、openssl を使います。初回のみ以下を実行します。既存の `.env` は保持します。
 
 ```sh
 if [ ! -e .env ]; then
@@ -109,9 +111,11 @@ npm run seed
 
 ## 初期化と既存DBの扱い
 
-新規 DB は `npm run migrate` で [0000_init.sql](apps/api/src/db/migrations/0000_init.sql) を適用します。この1本でテーブル、RLS、権限と初期ロール `ADMIN`・`MEMBER` が揃います。デモデータは必要な場合だけ別途投入します。
+新規 DB は `npm run migrate` で [0000_init.sql](apps/api/src/db/migrations/0000_init.sql) を適用し、テーブル、RLS、アプリが使う DB ロール `app_user` とその権限を作成します。
 
-`npm run seed` を実行すると、[index.ts](apps/api/src/db/seeds/index.ts) が [masters.ts](apps/api/src/db/seeds/masters.ts) と [demo.ts](apps/api/src/db/seeds/demo.ts) を同じトランザクションで順に呼び出します。不足している初期ロールを補い、顧客が 0 件の場合だけデモデータを投入します。
+`npm run seed` で [masters.ts](apps/api/src/db/seeds/masters.ts) が `crm.roles` に `ADMIN` と `MEMBER` を登録します。既存のロールは変更しません。続いて同じトランザクションで [demo.ts](apps/api/src/db/seeds/demo.ts) を呼び出し、顧客が 0 件の場合だけデモデータを投入します。
+
+デモデータが不要な環境では、初期化処理で Drizzle の接続 `db` を使い、`await db.transaction(seedMasters)` だけを実行できます。すでに初期ロールが揃っている DB では再登録は不要です。
 
 ### 旧版からの移行
 
@@ -146,7 +150,7 @@ WHERE id = 'existing' AND issuer = 'https://auth.example.org'
 
 既存DBでも API 更新前に `npm run migrate` を実行してください。Drizzle の適用後に [dbos.ts](https://github.com/felix-platform/felix/blob/v0.28.0/packages/sdk/dbos.ts) が DBOS の管理テーブルを準備し、承認時のキュー登録に必要な列権限を `app_user` に付与します。
 
-- [felix.config.ts](apps/api/felix.config.ts) で `export const db = pgSchema("crm")` と名前空間を定義します。[apps/api/src/db/schema/](apps/api/src/db/schema/) では `db.table(...)` と行単位のポリシーを同じファイルに書きます。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/src/db/migrations/0000_init.sql) にロールの作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
+- [felix.config.ts](apps/api/felix.config.ts) で `export const db = pgSchema("crm")` と名前空間を定義します。[apps/api/src/db/schema/](apps/api/src/db/schema/) では `db.table(...)` と行単位のポリシーを同じファイルに書きます。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/src/db/migrations/0000_init.sql) に DB ロール `app_user` の作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
 - [共通サーバー](https://github.com/felix-platform/felix/blob/v0.28.0/packages/engine/httpServer.ts) で Origin とセッションを検証し、[felix.config.ts](apps/api/felix.config.ts) の `graphql.expose` で `crm` 内の `customers` と `invoices` だけを自動 CRUD の対象にします。新しいテーブルは [公開リストに追加](docs/steps.md#新しいテーブルを追加する) するまで対象外です。`graphql.dbRole` は `app_user`、`app.owner` は登録したユーザー ID、`app.user_role` は `ADMIN` または `MEMBER` です。
 - [React 画面](apps/web/src/features) は Tailwind CSS と TanStack Router を使用。会社名から顧客詳細（`/customers/$id`）を開けます。
 - [TanStack Query](apps/web/src/shared/queries.ts) は担当者別に GraphQL の取得結果をキャッシュします。変更時は `["crm", owner]` で始まるキーをまとめて無効化し、表示中のデータを再取得します。
