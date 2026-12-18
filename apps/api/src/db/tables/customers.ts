@@ -7,8 +7,11 @@ import { users } from "./users.ts";
 
 const permissions = definePermissions({
   table: "customers",
-  rules: ({ sql, record, user }) => ({
-    scope: { name: "own_customers", using: sql`${record.owner} = ${user.id}` },
+  rules: ({ sql, user }) => ({
+    scope: {
+      name: "own_customers",
+      using: sql`${customers.owner} = ${user.id}`,
+    },
   }),
 });
 
@@ -29,6 +32,6 @@ export const customers = db.table(
       "required_fields",
       sql`trim(${t.company}) <> '' and trim(${t.contact}) <> '' and position('@' in ${t.email}) > 1`,
     ),
-    ...permissions.policies(t),
+    ...permissions.policies(),
   ],
 );

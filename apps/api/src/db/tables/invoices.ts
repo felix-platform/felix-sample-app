@@ -57,6 +57,6 @@ export const invoices = db.table(
   (t) => [
     index("invoices_customer_idx").on(t.customerId),
     check("valid_invoice", sql`trim(${t.title}) <> '' and ${t.amount} > 0`),
-    ...permissions.policies(t),
+    ...permissions.policies(),
   ],
 );

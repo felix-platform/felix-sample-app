@@ -52,7 +52,7 @@ npm run migrate
 npm start
 ```
 
-PostGraphile が起動時にDBを読み、`Invoice.memo` と登録・更新用の入力項目を公開する。通常の CRUD 用に Resolver を追加する作業はない。`npm start` で起動するのは [Hono と PostGraphile](https://github.com/felix-platform/felix/blob/v0.23.0/packages/engine/httpServer.ts) の API のみ。Vite は手順6で別に起動する。
+PostGraphile が起動時にDBを読み、`Invoice.memo` と登録・更新用の入力項目を公開する。通常の CRUD 用に Resolver を追加する作業はない。`npm start` で起動するのは [Hono と PostGraphile](https://github.com/felix-platform/felix/blob/v0.24.0/packages/engine/httpServer.ts) の API のみ。Vite は手順6で別に起動する。
 
 ## 4　詳細画面が備考を要求するようにする
 
@@ -163,7 +163,7 @@ git diff --check
 
 1. [invoices.ts](../apps/api/src/db/tables/invoices.ts) を参考に [apps/api/src/db/tables/](../apps/api/src/db/tables/) にファイルを作る。`import { db } from "../../../felix.config.ts";` で共通の名前空間を読み込み、`db.table(...)` で主キー、列、制約、外部キーを定義する。
 2. 顧客に紐づく例では `customerId: uuid("customer_id").notNull().references(() => customers.id)` と書く。移行・再起動後、両テーブルを公開すると子から顧客を取得できる。顧客から子一覧も取得する場合は外部キー列にインデックスを設定する。実際の名前は起動中の API の GraphQL スキーマで確認する。
-3. [顧客の例](../apps/api/src/db/tables/customers.ts) に沿って、手順1のテーブルと同じファイルに `const permissions = definePermissions(...)` を書く。物理テーブル名を `table` に指定し、Drizzle テーブルの追加設定に `...permissions.policies(t)` を渡す。SDK が権限定義を自動検出するため、テーブルだけを export すればよい。`npm run generate` 後、SQL に RLS の有効化とポリシーが揃っているか確認する。同じ移行ロールが `crm` に作成する通常のテーブルには CRUD が自動付与されるため、個別の `GRANT` は不要。列制限が必要な場合はテーブル単位の権限を取り消してから許可列を指定する。外部キーだけでは担当者制限は付かない。
+3. [顧客の例](../apps/api/src/db/tables/customers.ts) に沿って、手順1のテーブルと同じファイルに `const permissions = definePermissions(...)` を書く。物理テーブル名を `table` に指定する。`rules` では `customers.owner` のように対象テーブルの列を直接使う。Drizzle テーブルの追加設定に `...permissions.policies()` を渡す。SDK が権限定義を自動検出するため、テーブルだけを export すればよい。`npm run generate` 後、SQL に RLS の有効化とポリシーが揃っているか確認する。同じ移行ロールが `crm` に作成する通常のテーブルには CRUD が自動付与されるため、個別の `GRANT` は不要。列制限が必要な場合はテーブル単位の権限を取り消してから許可列を指定する。外部キーだけでは担当者制限は付かない。
 4. 自動 CRUD が必要なら [felix.config.ts](../apps/api/felix.config.ts) の `graphql.expose` に物理テーブル名を追加する。例えば見積書なら `expose: ["customers", "invoices", "quotes"]` とする。内部専用テーブルは含めない。公開設定で DB の権限や RLS は変わらない。
 5. `npm run migrate` 後に API を再起動し、`npm run codegen` でスキーマと型を更新する。`apps/web/schema.graphql` の Query、Mutation、関連フィールドを確認して画面を更新する。別担当者の親IDを指定した登録や付け替えも拒否されることをテストする。
 
@@ -171,7 +171,7 @@ git diff --check
 
 1. [invoices.ts](../apps/api/src/db/tables/invoices.ts) の `rules` を編集する。別のテーブルを参照するときは、`from ${customers} where ${customers.id} = ${invoices.customerId}` のように Drizzle のテーブルと列を `sql` に渡す。たとえば承認者を変える場合は、`viewerCanApprove` と更新後の検査に共通の `update.actions.Approve.allow` を変更する。
 2. `npm run generate` で [definePermissions の設定](../apps/api/src/db/tables/invoices.ts) から生成されたポリシーの差分を確認する。手順3に沿って移行し、API を再起動する。
-3. [viewerPermissionsPlugin.ts](https://github.com/felix-platform/felix/blob/v0.23.0/packages/engine/viewerPermissionsPlugin.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
+3. [viewerPermissionsPlugin.ts](https://github.com/felix-platform/felix/blob/v0.24.0/packages/engine/viewerPermissionsPlugin.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
 4. 画面を再読み込みして表示を確認する。権限のない担当者で承認 Mutation を直接呼び出し、`success` が `false`、ほかの3項目が `null` で、請求書が未承認のままか確認する。
 
 ### 新しい viewerCan フィールドを追加する
@@ -184,7 +184,7 @@ git diff --check
 
 顧客別の請求書集計に項目を追加する場合は、[invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts) の `returns` に項目と型を追加する。DB で必要な値を `select` に追加し、顧客と承認状態ごとの結果を `byCustomer` で顧客ごとにまとめる。たとえば未承認金額は請求総額から承認済み金額を引けば求められるため、追加の JOIN は不要。
 
-1. [invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts) のように、`apps/api/src/resolvers/` に [defineQuery](https://github.com/felix-platform/felix/blob/v0.23.0/packages/sdk/query.ts) で入力・出力・集計処理を書く。`ctx.db` はログインユーザーの RLS が適用される読み取り専用の Drizzle。ファイルの default export と名前が `Plugin` で終わる export が自動登録される。
+1. [invoiceStats.ts](../apps/api/src/resolvers/invoiceStats.ts) のように、`apps/api/src/resolvers/` に [defineQuery](https://github.com/felix-platform/felix/blob/v0.24.0/packages/sdk/query.ts) で入力・出力・集計処理を書く。`ctx.db` はログインユーザーの RLS が適用される読み取り専用の Drizzle。ファイルの default export と名前が `Plugin` で終わる export が自動登録される。
 2. [一覧](../apps/web/src/features/customers/list/query.graphql) では引数なしの `invoiceStats` で担当顧客分をまとめて取得する。[詳細](../apps/web/src/features/customers/detail/query.graphql) では `invoiceStats(input: { customerId: $rowId })` で表示中の顧客に絞り、返された配列の先頭を使う。追加したい項目を画面ごとに選ぶ。
 3. `npm run codegen` を実行し、[生成ファイル](../apps/web/src/generated/graphql.ts) の `CustomersDocument` と `CustomerDetailDocument` を確認する。API を再起動する。
 4. [一覧の Hook](../apps/web/src/features/customers/list/hooks.ts) から [InvoiceCell](../apps/web/src/features/customers/list/InvoiceCell.tsx) に、[詳細の Hook](../apps/web/src/features/customers/detail/hooks.ts) から [InvoiceStats](../apps/web/src/features/customers/detail/InvoiceStats.tsx) に集計結果を渡す。
@@ -215,10 +215,10 @@ const returns = {
 
 `rowId` は必須の `UUID!` とし、失敗時に `null` を返す `invoiceId` には `nullable(invoices.id)` を指定する。`approvedAt` は `String` になるので、日時は `toISOString()` で返す。`returns` から `ApproveInvoiceResult!` が生成される。`resolve` と `onForbidden` の戻り値を同じ形にそろえる。
 
-一括更新では `returns: [{ rowId: "UUID!" }]` のように配列も指定できる。[SDK の実装例](https://github.com/felix-platform/felix/blob/v0.23.0/README.md#業務用の-mutation-を追加する)を参照する。
+一括更新では `returns: [{ rowId: "UUID!" }]` のように配列も指定できる。[SDK の実装例](https://github.com/felix-platform/felix/blob/v0.24.0/README.md#業務用の-mutation-を追加する)を参照する。
 
 1. [approveInvoice.ts](../apps/api/src/resolvers/approveInvoice.ts) を参考に `apps/api/src/resolvers/` に入力型、Mutation、更新条件を書く。確認した値が変わっていたら更新しない。今回の備考も承認対象にする場合は確認画面、送信値、入力型、NULL を考慮した更新条件のすべてに含める。
-2. [defineMutation](https://github.com/felix-platform/felix/blob/v0.23.0/packages/sdk/mutation.ts) の `resolve(input, ctx)` で、`ctx.db` から更新し、`ctx.user.id` で実行者を取得する。Workflow は `await ctx.enqueue(...)` で同じトランザクションに登録する。承認例では [初期SQL](../apps/api/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
+2. [defineMutation](https://github.com/felix-platform/felix/blob/v0.24.0/packages/sdk/mutation.ts) の `resolve(input, ctx)` で、`ctx.db` から更新し、`ctx.user.id` で実行者を取得する。Workflow は `await ctx.enqueue(...)` で同じトランザクションに登録する。承認例では [初期SQL](../apps/api/migrations/0000_init.sql) の `@behavior -insert -update` で通常の GraphQL 入力から承認列を除外している。実際の更新権限は RLS が検査する。RLS は同じロールによる直接の SQL 更新と Resolver 経由の更新を区別しない。
 3. `apps/api/src/resolvers/` 配下で `defineMutation({...})` の戻り値を default export する。[設定](../apps/api/felix.config.ts) の `graphql.resolvers` に一致するファイルは API 再起動時と `npm run codegen` 時に読み込まれる。[approve.graphql](../apps/web/src/features/invoices/detail/approve.graphql) のように操作を書き、型生成、Hook、ボタンの順でつなぐ。
 4. 承認成功時に、返された請求書 ID と更新対象が一致し、承認者 ID と日時が画面に表示されることを確認する。権限不足、二重実行、確認後の変更では更新やキュー登録が増えないこと、通常 CRUD から承認列を変更できないことも確認する。
 
