@@ -169,7 +169,7 @@ git diff --check
 
 ### 請求書の操作権限を変更する
 
-1. [invoices.ts](../apps/api/src/db/tables/invoices.ts) の `rules` を編集する。別のテーブルを参照するときは、`from ${customers} where ${customers.id} = ${record.customerId}` のように Drizzle のテーブルと列を `sql` に渡す。たとえば承認者を変える場合は、`viewerCanApprove` と更新後の検査に共通の `update.actions.Approve.allow` を変更する。
+1. [invoices.ts](../apps/api/src/db/tables/invoices.ts) の `rules` を編集する。別のテーブルを参照するときは、`from ${customers} where ${customers.id} = ${invoices.customerId}` のように Drizzle のテーブルと列を `sql` に渡す。たとえば承認者を変える場合は、`viewerCanApprove` と更新後の検査に共通の `update.actions.Approve.allow` を変更する。
 2. `npm run generate` で [definePermissions の設定](../apps/api/src/db/tables/invoices.ts) から生成されたポリシーの差分を確認する。手順3に沿って移行し、API を再起動する。
 3. [viewerPermissionsPlugin.ts](https://github.com/felix-platform/felix/blob/v0.23.0/packages/engine/viewerPermissionsPlugin.ts) は同じ条件を請求書の取得SQLに組み込む。[詳細画面](../apps/web/src/features/invoices/detail/page.tsx) は `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` でボタンとダイアログを制御する。既存条件だけの変更なら画面の修正や型の再生成は不要。
 4. 画面を再読み込みして表示を確認する。権限のない担当者で承認 Mutation を直接呼び出し、`success` が `false`、ほかの3項目が `null` で、請求書が未承認のままか確認する。

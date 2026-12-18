@@ -106,7 +106,7 @@ npm run seed
 ## 初期化と既存DBの扱い
 
 - `npm run migrate` でスキーマを作成します。デモデータが必要な場合だけ `npm run seed` を実行します。[seed.ts](apps/api/src/db/scripts/seed.ts) は顧客が1件でもあれば追加をスキップします。
-- [請求書の権限ルール](apps/api/src/db/tables/invoices.ts) は `from ${customers} where ${customers.id} = ${record.customerId}` で担当顧客を参照します。スキーマ名・テーブル名・列名を Drizzle の定義から取得します。既存 DB には `npm run migrate` で [0002_invoice_customer_column.sql](apps/api/migrations/0002_invoice_customer_column.sql) まで適用してください。閲覧範囲と更新条件は変わりません。
+- [請求書の権限ルール](apps/api/src/db/tables/invoices.ts) は `from ${customers} where ${customers.id} = ${invoices.customerId}` で担当顧客を参照します。スキーマ名・テーブル名・列名を Drizzle の定義から取得します。既存 DB には `npm run migrate` で [0002_invoice_customer_column.sql](apps/api/migrations/0002_invoice_customer_column.sql) まで適用してください。閲覧範囲と更新条件は変わりません。
 
 ## 実装
 

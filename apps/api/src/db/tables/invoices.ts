@@ -14,12 +14,12 @@ import { customers } from "./customers.ts";
 
 const permissions = definePermissions({
   table: "invoices",
-  rules({ sql, record, user }) {
-    const pending = sql`${record.approvedAt} is null and ${record.approvedBy} is null`;
+  rules({ sql, user }) {
+    const pending = sql`${invoices.approvedAt} is null and ${invoices.approvedBy} is null`;
     return {
       scope: {
         name: "own_invoices",
-        using: sql`exists (select 1 from ${customers} where ${customers.id} = ${record.customerId})`,
+        using: sql`exists (select 1 from ${customers} where ${customers.id} = ${invoices.customerId})`,
       },
       insert: { name: "pending_insert", withCheck: pending },
       update: {
@@ -29,13 +29,13 @@ const permissions = definePermissions({
         actions: {
           Approve: {
             allow: sql`${user.role} = 'ADMIN'`,
-            withCheck: sql`${record.approvedBy} = ${user.id} and ${record.approvedAt} is not null`,
+            withCheck: sql`${invoices.approvedBy} = ${user.id} and ${invoices.approvedAt} is not null`,
           },
         },
       },
       delete: {
         name: "pending_delete",
-        using: sql`${record.approvedAt} is null`,
+        using: sql`${invoices.approvedAt} is null`,
       },
     };
   },
