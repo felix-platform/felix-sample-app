@@ -1,9 +1,8 @@
-import { defineMutation, fieldsOf, nullable } from "@felix/sdk";
+import { defineMutation, nullable } from "@felix/sdk";
 import { and, eq, isNull } from "drizzle-orm";
 import { invoices } from "../db/invoices.ts";
 import { prepareInvoice } from "../workflows/invoices/prepareInvoice.ts";
 
-const f = fieldsOf(invoices);
 const notApproved = {
   success: false,
   invoiceId: null,
@@ -15,17 +14,17 @@ export default defineMutation({
   name: "approveInvoice",
   table: "invoices",
   input: {
-    rowId: f.id,
-    customerId: f.customerId,
-    amount: f.amount,
-    title: f.title,
-    issuedOn: f.issuedOn,
+    rowId: invoices.id,
+    customerId: invoices.customerId,
+    amount: invoices.amount,
+    title: invoices.title,
+    issuedOn: invoices.issuedOn,
   },
   returns: {
     success: "Boolean!",
-    invoiceId: nullable(f.id),
-    approvedBy: f.approvedBy,
-    approvedAt: f.approvedAt,
+    invoiceId: nullable(invoices.id),
+    approvedBy: invoices.approvedBy,
+    approvedAt: invoices.approvedAt,
   },
   onForbidden: () => notApproved,
   async resolve(input, ctx) {
