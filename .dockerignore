@@ -12,7 +12,7 @@
 !apps/web/index.html
 !apps/web/codegen.ts
 !apps/web/vite.config.ts
-!apps/web/Caddyfile
+!apps/web/nginx.conf
 !apps/web/src/
 !apps/web/src/**
 **/.env*

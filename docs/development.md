@@ -6,13 +6,15 @@
 
 Worker は `IDP_ISSUER` を参照せず、`crm.users.id`、有効状態、紐づくロールで実行者を確認します。API のログインには引き続き `IDP_ISSUER` が必要です。
 
-図中の Worker は `npm run worker` で `apps/api/felix.config.ts` を通して別プロセスで起動します。DB 定義、権限、Workflow は `apps/api/src` にまとめています。
+図中の Worker は Compose の `worker` サービスまたはホストの `npm run worker` で `apps/api/felix.config.ts` を通して別プロセスで起動します。DB 定義、権限、Workflow は `apps/api/src` にまとめています。
 
 Hono は JWT を検証し、`users` と `roles` を照合します。PostGraphile の自動 CRUD と操作権限フィールド（`viewerCanXXX`）の対象は `customers` と `invoices` です。承認時は請求書の更新と `dbos` へのキュー登録を同じトランザクションで行い、コミット後に Worker がキューからジョブを取得します。
 
 ## ローカルで起動する
 
-初回は [README の起動手順](../README.md#ローカルで試す) に沿ってルートに `.env` を用意し、`npm ci` と `docker compose up -d --wait` を実行する。以下のコマンドもリポジトリ直下で実行する。
+[README の起動手順](../README.md#ローカルで試す) に沿って `.env` を用意し、`docker compose up -d --build --wait` を実行する。Web、API、Worker と PostgreSQL が起動し、移行ジョブは成功後に終了する。
+
+以下は開発中に Vite と Node.js をホストで動かす場合の手順。Compose 一式を停止し、リポジトリ直下で `npm ci` と `docker compose up -d --wait db` を実行する。
 
 1. 新規 DB は `npm run migrate` で構築し、`npm run seed` で初期ロールとデモデータ（顧客4件・請求書3件）を登録する。既存 DB は先に[移行手順](../README.md#旧版からの移行)を確認する。
 2. [ユーザーの事前登録](../README.md#ユーザーの事前登録)に従い、最初の管理者を `npx felix user create --email admin@example.com --role ADMIN` で登録する。本人のメールを指定する。IdP アカウントは前後どちらの順でも作成できる。

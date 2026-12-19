@@ -15,6 +15,10 @@ terraform {
       source  = "hashicorp/random"
       version = "3.9.1"
     }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "4.4.2"
+    }
   }
 }
 
@@ -23,7 +27,7 @@ provider "azurerm" {
 }
 
 module "azure" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/azure?ref=2f343fa18a7255882be81b2a0cfcc8a017008604"
+  source = "git::https://github.com/felix-platform/felix.git//infra/azure?ref=32bbfb6fee69f5cbcba36898e3c382b11785e30e"
 
   name        = "crm"
   environment = "staging"

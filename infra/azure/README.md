@@ -2,13 +2,19 @@
 
 最初に基盤を Terraform で作る。以降のアプリ更新は GitHub Actions の **Deploy to Azure** から実行する。push や PR からは公開されない。以下はリポジトリ直下から Bash で実行する。
 
-![Terraform で環境を分離し、GitHub Actions でstaging に公開したイメージを本番に昇格する](../../docs/azure-deployment.png)
+![Web と API は同一 Container App、Worker と移行ジョブは別のコンテナ、PostgreSQL はプライベート VM の Docker で動く](../../docs/azure-containers.png)
+
+## 実行環境
+
+[Dockerfile](../../Dockerfile) の `web` ターゲットは React をビルドし、非 root の Nginx で配信する。`backend` は API、Worker、移行ジョブが共有し、起動コマンドで役割を切り替える。PostgreSQL は基盤構築時に Docker で起動する。
 
 | 項目 | [staging](staging/main.tf) | [production](production/main.tf) |
 | --- | --- | --- |
 | リソースグループ | `rg-crm-staging` | `rg-crm-production` |
 | VNet | `10.40.0.0/16` | `10.41.0.0/16` |
-| PostgreSQL 17 | B1ms、バックアップ7日 | D2s v3、バックアップ35日 |
+| PostgreSQL 17 の Docker ホスト | Standard_B2s | Standard_D2s_v5 |
+| DB データディスク | 32 GiB | 128 GiB |
+| Azure Backup | 毎日、7日保持 | 毎日、35日保持 |
 | Web と API の最小レプリカ数 | 0 | 1 |
 | DBOS Worker | 1 | 1 |
 
@@ -24,7 +30,7 @@ DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環�
 | 2. DB 移行ジョブ | [migration](migration/main.tf) | `infra/azure/modules/container-app-job` |
 | 3. 移行成功後のアプリ更新 | [apps](apps/main.tf) | `infra/azure/modules/container-apps` |
 
-両環境のリージョンと staging の PostgreSQL は Felix の既定値を使う。production の PostgreSQL は `GP_Standard_D2s_v3` を指定する。請求書の PDF 生成と定期集計に Worker を使うため、両環境で `worker_enabled` は既定の `true` のままにする。
+両環境のリージョンと staging の DB 用 VM・ディスクは Felix の既定値を使う。production は [main.tf](production/main.tf) で VM サイズとディスク容量を指定する。請求書の PDF 生成と定期集計に Worker を使うため、両環境で `worker_enabled` は既定の `true` のままにする。
 
 ### CRM 専用のリソースを追加する場合
 
@@ -34,12 +40,12 @@ DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環�
 
 ## 1. 環境別に基盤を作る
 
-Terraform 1.11 以上、Azure CLI、GitHub CLI、jq が必要。例では Japan East を使う。既存のネットワーク、リージョンの SKU とクォータ、可用性と費用を確認する。ステージングも DB や Worker の利用料がかかる。本番の DB は初期設定では単一サーバーで、ゾーン冗長構成は有効にしていない。
+Terraform 1.11 以上、Azure CLI、GitHub CLI、jq が必要。例では Japan East を使う。既存のネットワーク、リージョンの SKU とクォータ、可用性と費用を確認する。staging も VM、ディスク、Azure Backup、NAT Gateway、送信用 IP、Worker の利用料がかかる。各環境の DB は単一 VM で、自動フェイルオーバーと任意時点への復元は含まない。
 
 環境ごとに次を実施する。
 
-1. [Azure Blob のバックエンド](https://developer.hashicorp.com/terraform/language/backend/azurerm) 用に専用のストレージアカウントを準備する。非公開コンテナ `felix-infra-<環境名>` と `felix-release-<環境名>` を作り、バージョン管理と削除保護を設定する。基盤用の state には DB パスワードも含まれる。基盤作成者だけに基盤コンテナの Storage Blob Data Contributor を付与する。
-2. 同じ基盤作成者で `az login` する。対象サブスクリプションでリソースグループ・各リソースとロール割り当てを作成できる権限が必要。Microsoft.App、Microsoft.OperationalInsights、Microsoft.DBforPostgreSQL、Microsoft.ContainerRegistry、Microsoft.Network、Microsoft.Storage、Microsoft.KeyVault、Microsoft.ManagedIdentity が登録済みか確認する。
+1. [Azure Blob のバックエンド](https://developer.hashicorp.com/terraform/language/backend/azurerm) 用に専用のストレージアカウントを準備する。非公開コンテナ `felix-infra-<環境名>` と `felix-release-<環境名>` を作り、バージョン管理と削除保護を設定する。基盤用の state には DB パスワード、TLS と VM 管理用の秘密鍵も含まれる。基盤作成者だけに基盤コンテナの Storage Blob Data Contributor を付与する。
+2. 同じ基盤作成者で `az login` する。対象サブスクリプションでリソースグループ・各リソースとロール割り当てを作成できる権限が必要。Microsoft.App、Microsoft.OperationalInsights、Microsoft.Compute、Microsoft.RecoveryServices、Microsoft.ContainerRegistry、Microsoft.Network、Microsoft.Storage、Microsoft.KeyVault、Microsoft.ManagedIdentity が登録済みか確認する。
 3. `ENV`、`ARM_SUBSCRIPTION_ID`、`TF_STATE_STORAGE` をその環境の値にして実行する。本番は `ENV=production` に変更し、本番用の保存先を指定する。
 
 ```bash
@@ -56,6 +62,13 @@ terraform -chdir="$DIR" output -raw callback_url
 
 初回に Key Vault の権限反映待ちで 403 が出た場合は、対象の権限と実行者を確認してから同じ構成で再度 apply する。PostgreSQL は VNet 内でのみ接続できる。基盤を変更した場合は手順3の GitHub 変数にも変更を反映する。
 
+### DB の保守
+
+- DB 用 VM には公開 IP を付けない。アプリ用サブネットからの 5432 番だけを許可し、API、Worker、移行ジョブは Key Vault から受け取った CA 証明書で接続先を検証する。VM の送信には NAT Gateway を使う。
+- PostgreSQL のデータは VM の OS から独立したマネージドディスクに置く。コンテナの更新ではデータを引き継ぐ。VM とディスクを毎日 03:00 JST に Azure Backup で保護する。利用開始時に復旧ポイントを確認し、本番利用前に隔離した環境へ復元してデータを確認する。
+- DB イメージのダイジェストは Felix の `infra/azure/modules/postgresql/main.tf` にある。DB 更新は基盤の作業として staging から行う。月1回を目安に基盤の Terraform plan を確認し、年1回のサーバー証明書の期限に備える。残り60日以内で再発行される。DB コンテナ再起動のため保守時間に適用する。
+- 新規環境向けの構成。既存のマネージド DB がある場合は別環境で移行・復元を先に行い、既存データの削除を含む変更は適用しない。
+
 ## 2. Felix IdP と接続する
 
 [Felix IdP](https://github.com/felix-platform/felix-idp) で環境ごとに OIDC クライアントを用意する。前の手順で出力した HTTPS のコールバック URL を登録する。次の3件を `terraform -chdir="$DIR" output -raw vault_name` が示すアプリ用 Key Vault に登録する。秘密値は Azure ポータルや秘密管理ツールで設定する。
@@ -66,7 +79,7 @@ terraform -chdir="$DIR" output -raw callback_url
 | `idp-client-id` | 対象クライアントの ID |
 | `idp-client-secret` | 対象クライアントのシークレット |
 
-`APP_ORIGIN`、`SESSION_SECRET`、`DATABASE_URL` は基盤側から渡す。Web コンテナの Caddy が静的ファイルを配信し、同一オリジンの `/auth/*` と `/graphql` を API に転送する。Worker には IdP の認証情報を渡さない。
+`APP_ORIGIN`、`SESSION_SECRET`、`DATABASE_URL` は基盤側から渡す。Web コンテナの [Nginx](../../apps/web/nginx.conf) が 8080 番で静的ファイルを配信し、同一オリジンの `/auth` と `/graphql` 配下を `127.0.0.1:4080` の API に転送する。Worker には IdP の認証情報を渡さない。
 
 ## 3. GitHub Environments を設定する
 
@@ -110,6 +123,8 @@ terraform -chdir=infra/azure/staging output -json deployment | jq -er .registry_
 ```
 
 ## 4. 公開する
+
+![Terraform で環境を分離し、GitHub Actions で staging のイメージを本番に昇格する](../../docs/azure-deployment.png)
 
 `main` 反映後、Actions → [Deploy to Azure](../../.github/workflows/azure.yml) → Run workflow で対象を選択する。呼び出し元は Felix の共通ワークフローに `application: crm` と選択した `target` を渡す。承認と OIDC はこのリポジトリの環境設定を使う。
 

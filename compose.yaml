@@ -1,17 +1,86 @@
+x-backend: &backend
+  image: ${COMPOSE_PROJECT_NAME}-backend
+  pull_policy: never
+
 services:
   db:
-    image: postgres:17
+    image: postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: crm_demo
     ports:
       - "127.0.0.1:55432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d crm_demo"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "crm_demo"]
       interval: 2s
       timeout: 3s
-      retries: 20
+      retries: 30
     volumes:
       - crm-data:/var/lib/postgresql/data
+
+  migrate:
+    <<: *backend
+    build:
+      context: .
+      target: backend
+    command: ["npm", "run", "deploy:db", "--workspace", "@crm/api"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/crm_demo
+      RUNTIME_DATABASE_URL: &runtime postgres://felix_runtime:${RUNTIME_DB_PASSWORD:-}@db:5432/crm_demo
+
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - "127.0.0.1:5173:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./apps/web/nginx.idp.conf:/etc/nginx/conf.d/local-idp.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *backend
+    network_mode: service:web
+    depends_on:
+      web:
+        condition: service_healthy
+        restart: true
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: *runtime
+      APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:5173}
+      IDP_ISSUER: ${IDP_ISSUER:-http://127.0.0.1:9000}
+      IDP_CLIENT_ID: ${IDP_CLIENT_ID:-}
+      IDP_CLIENT_SECRET: ${IDP_CLIENT_SECRET:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/auth/me').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  worker:
+    <<: *backend
+    command: ["node", "node_modules/.bin/felix", "worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: *runtime
+    volumes:
+      - crm-output:/app/apps/api/output
+
 volumes:
   crm-data:
+  crm-output:
