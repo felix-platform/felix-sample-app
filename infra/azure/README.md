@@ -76,11 +76,11 @@ terraform -chdir="$DIR" output -raw callback_url
 
 `felix-platform/felix-sample-app` の Settings → Environments に `staging` と `production` を作成する。どちらもデプロイ元を `main` に限定し、本番には **Required reviewers** を設定する。承認ゲートはリポジトリ設定で有効になる。Actions の許可リストを使う場合は、Felix の[再利用可能なワークフロー](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)と利用するアクションを許可する。
 
-[GitHub Actions の OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-azure) 用に環境別の ID を作成する。issuer は `https://token.actions.githubusercontent.com`、audience は `api://AzureADTokenExchange`。subject は以下のうち対応する1つだけを登録する。
+[GitHub Actions の OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-azure) 用に環境別の ID を作成する。issuer は `https://token.actions.githubusercontent.com`、audience は `api://AzureADTokenExchange`。subject は以下のうち対応する1つだけを登録する。このリポジトリでは [GitHub の不変 ID を含む subject](https://docs.github.com/en/actions/reference/security/oidc) を使う。別のリポジトリでは [識別子の確認手順](../aws/README.md#github-の-oidc-識別子)で形式と ID を確認し、置き換える。
 
 ```text
-repo:felix-platform/felix-sample-app:environment:staging
-repo:felix-platform/felix-sample-app:environment:production
+repo:felix-platform@370527869/felix-sample-app@1501442553:environment:staging
+repo:felix-platform@370527869/felix-sample-app@1501442553:environment:production
 ```
 
 | 公開用 ID のスコープ | ロールの例 |

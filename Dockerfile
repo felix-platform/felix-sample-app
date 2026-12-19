@@ -18,7 +18,7 @@ COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=web-build /app/apps/web/dist/ /srv/
 EXPOSE 8080
 
-FROM ${NODE_IMAGE} AS backend
+FROM ${NODE_IMAGE} AS backend-base
 WORKDIR /app
 COPY --from=manifests /app/ ./
 RUN --mount=type=cache,target=/root/.npm npm ci --workspace @crm/api --include=dev --no-audit --no-fund
@@ -27,3 +27,8 @@ RUN install -d -o node -g node -m 0700 /app/apps/api/output
 ENV NODE_ENV=production GRAPHILE_ENV=production
 USER node
 CMD ["node", "node_modules/.bin/felix", "start"]
+
+FROM backend-base AS aws-backend
+ADD --checksum=sha256:90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b --chmod=0444 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/felix/rds.pem
+
+FROM backend-base AS backend

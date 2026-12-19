@@ -67,7 +67,17 @@ Compose 内の DB 接続先は `db:5432` です。`POSTGRES_PASSWORD` は初回 
 
 ホットリロードを使う場合は Node.js 22.20 以上を用意します。Compose 一式を停止してから `npm ci`、`docker compose up -d --wait db`、`npm run migrate`、必要に応じて `npm run seed` を実行します。ホスト側の `DATABASE_URL` を使い、別ターミナルで `npm start`、`npm run dev`、必要なら `npm run worker` を実行します。
 
-## Azure へのデプロイ
+## クラウドへのデプロイ
+
+環境ごとに [Azure](infra/azure/README.md) または [AWS](infra/aws/README.md) を選びます。両方の構築は不要です。Web・API・Worker・移行ジョブはコンテナで動かし、PostgreSQL 17 は各クラウドのマネージド DB を使います。
+
+### AWS
+
+![Web と API は ECS on Fargate、DB は Amazon RDS for PostgreSQL](docs/aws-managed.png)
+
+[AWS の構築手順](infra/aws/README.md)に沿って環境別に基盤を用意し、[Deploy to AWS](.github/workflows/aws.yml) から公開します。Web と API は同じタスク、Worker は専用のサービスです。ECS の移行タスクが成功した後にサービスを更新します。
+
+### Azure
 
 ![Azure 上で Nginx が React を配信し、API・Worker・DB 移行ジョブが Azure Database for PostgreSQL に接続する構成](docs/azure-managed.png)
 
@@ -80,7 +90,7 @@ Compose 内の DB 接続先は `db:5432` です。`POSTGRES_PASSWORD` は初回 
 3. `SESSION_SECRET` が未設定なら `openssl rand -hex 32` の出力を設定します。環境別に生成し、同じ環境の全 API で共有してください。変更時は全員の再ログインが必要です。
 4. IdP で対象クライアントの利用者を確認します。社内限定なら対象組織と `members` を指定します。CRM への事前登録は独立して実行できます。
 
-ローカル IdP が `http://127.0.0.1:9000` で動く場合、[Compose 専用の転送設定](apps/web/nginx.idp.conf) で API からホストの `host.docker.internal:9000` に接続します。ホスト側では Docker からそのポートに接続できるようにします。この設定は Azure 用の Web イメージには含めません。
+ローカル IdP が `http://127.0.0.1:9000` で動く場合、[Compose 専用の転送設定](apps/web/nginx.idp.conf) で API からホストの `host.docker.internal:9000` に接続します。ホスト側では Docker からそのポートに接続できるようにします。この設定は Azure・AWS 用の Web イメージには含めません。
 
 ### ユーザーの事前登録
 
@@ -163,7 +173,7 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 
 `npm run seed` で [masters.ts](apps/api/src/db/seeds/masters.ts) が `crm.roles` に `ADMIN` と `MEMBER` を登録します。既存のロールは変更しません。続いて同じトランザクションで [demo.ts](apps/api/src/db/seeds/demo.ts) を呼び出し、顧客が 0 件の場合だけデモデータを投入します。
 
-Compose と Azure の移行ジョブが投入するのは初期ロールだけです。
+Compose・Azure・AWS の移行処理が投入するのは初期ロールだけです。
 
 ### 旧版からの移行
 
