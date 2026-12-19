@@ -18,7 +18,7 @@ Hono は JWT を検証し、`users` と `roles` を照合します。PostGraphil
 
 ## Azure へのデプロイ
 
-[staging と production の構築手順](infra/azure/README.md) を参照してください。Felix の共通 Terraform モジュールで環境別に基盤を用意し、[GitHub Actions](.github/workflows/azure.yml) からコンテナを公開します。初期化ではロールだけを登録し、デモデータは投入しません。
+[staging と production の構築手順](infra/azure/README.md) を参照してください。Felix の共通 Terraform モジュールで環境別に基盤を用意します。[手動実行用の GitHub Actions](.github/workflows/azure.yml) から Felix の共通ワークフローを呼び出して公開します。初期化ではロールだけを登録し、デモデータは投入しません。
 
 ## Felix IdP の接続設定
 
