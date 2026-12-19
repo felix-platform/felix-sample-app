@@ -23,13 +23,11 @@ provider "azurerm" {
 }
 
 module "azure" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/azure?ref=2bc6f96c38f003fceec2f945a262c6dc80c5ce81"
+  source = "git::https://github.com/felix-platform/felix.git//infra/azure?ref=5f6bc0c9b2d6ba7d81eb4f3f2e6186a4a7b37dc8"
 
-  name         = "crm"
-  location     = "japaneast"
-  environment  = "staging"
-  vnet_cidr    = "10.40.0.0/16"
-  postgres_sku = "B_Standard_B1ms"
+  name        = "crm"
+  environment = "staging"
+  vnet_cidr   = "10.40.0.0/16"
 }
 
 output "deployment" {
@@ -41,5 +39,5 @@ output "vault_name" {
 }
 
 output "callback_url" {
-  value = "${module.azure.origin}/auth/callback"
+  value = "${module.azure.deployment.origin}/auth/callback"
 }

@@ -12,7 +12,12 @@ jq -e --arg target "$TARGET" --arg sub "$ARM_SUBSCRIPTION_ID" '
   .name == ("crm-" + $target) and
   .group == ("rg-" + .name) and
   ((.environment_id | ascii_downcase) == (($base + "Microsoft.App/managedEnvironments/cae-" + .name) | ascii_downcase)) and
-  (.identities | keys == ["api", "migrate", "worker"]) and
+  (if .worker_enabled == true then
+    (.identities | keys == ["api", "migrate", "worker"]) and
+    (.storage_name | type == "string" and length > 0)
+  else
+    .worker_enabled == false and (.identities | keys == ["api", "migrate"]) and .storage_name == null
+  end) and
   all(.identities[]; (ascii_downcase | startswith(($base + "Microsoft.ManagedIdentity/userAssignedIdentities/") | ascii_downcase))) and
   (.registry | test("^[a-z0-9]+[.]azurecr[.]io$")) and
   (.origin | startswith("https://crm-" + $target + ".")) and

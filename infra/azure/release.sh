@@ -63,5 +63,7 @@ wait_for_revision() {
 }
 
 wait_for_revision "crm-$TARGET"
-wait_for_revision "crm-$TARGET-worker"
+if jq -e '.worker_enabled' <<< "$TF_VAR_deployment" >/dev/null; then
+  wait_for_revision "crm-$TARGET-worker"
+fi
 echo "Deployed $TARGET to $origin"

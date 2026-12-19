@@ -16,13 +16,15 @@ DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環�
 
 ## Terraform の参照先
 
-4つの `main.tf` で Felix の同じコミットを指定する。基盤内のネットワーク、PostgreSQL、ACR、Key Vault、ストレージ、監視は Felix 側で組み合わせる。
+[Felix](https://github.com/felix-platform/felix) の参照先は下記の4つの `main.tf` の `source` で管理する。更新時は4か所の `ref` を同じコミットに揃える。
 
 | 適用順 | このリポジトリの設定 | Felix のモジュール |
 | --- | --- | --- |
-| 1. 基盤 | [staging](staging/main.tf) または [production](production/main.tf) | [infra/azure](https://github.com/felix-platform/felix/tree/2bc6f96c38f003fceec2f945a262c6dc80c5ce81/infra/azure) |
-| 2. DB 移行ジョブ | [migration](migration/main.tf) | [modules/container-app-job](https://github.com/felix-platform/felix/tree/2bc6f96c38f003fceec2f945a262c6dc80c5ce81/infra/azure/modules/container-app-job) |
-| 3. 移行成功後のアプリ更新 | [apps](apps/main.tf) | [modules/container-apps](https://github.com/felix-platform/felix/tree/2bc6f96c38f003fceec2f945a262c6dc80c5ce81/infra/azure/modules/container-apps) |
+| 1. 基盤 | [staging](staging/main.tf) または [production](production/main.tf) | `infra/azure` |
+| 2. DB 移行ジョブ | [migration](migration/main.tf) | `infra/azure/modules/container-app-job` |
+| 3. 移行成功後のアプリ更新 | [apps](apps/main.tf) | `infra/azure/modules/container-apps` |
+
+両環境のリージョンと staging の PostgreSQL は Felix の既定値を使う。production の PostgreSQL は `GP_Standard_D2s_v3` を指定する。請求書の PDF 生成と定期集計に Worker を使うため、両環境で `worker_enabled` は既定の `true` のままにする。
 
 ## 1. 環境別に基盤を作る
 
@@ -133,7 +135,3 @@ read -r -p '管理者の確認済みメールアドレス: ' EMAIL
 ```
 
 Azure ポータルのジョブ履歴で表示された実行 ID の成功を確認する。ログインと顧客登録、請求書の承認、Azure Files の出力を確認する。すでに存在するユーザーを上書きする処理はない。
-
-## 共通モジュールの更新
-
-モジュールの更新時は4つの `main.tf` の `ref` を同じコミットへ変更する。
