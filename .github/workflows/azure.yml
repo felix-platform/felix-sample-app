@@ -17,7 +17,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: felix-platform/felix/.github/workflows/azure.yml@32bbfb6fee69f5cbcba36898e3c382b11785e30e
+    uses: felix-platform/felix/.github/workflows/azure.yml@d7704bdd1f14b549aeedb65e4ccb5a92a794b180
     with:
       application: crm
       target: ${{ inputs.target }}

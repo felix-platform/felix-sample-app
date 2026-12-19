@@ -69,9 +69,9 @@ Compose 内の DB 接続先は `db:5432` です。`POSTGRES_PASSWORD` は初回 
 
 ## Azure へのデプロイ
 
-![Azure 上で Nginx が React を配信し、API・Worker・DB 移行ジョブが Docker 上の PostgreSQL に接続する構成](docs/azure-containers.png)
+![Azure 上で Nginx が React を配信し、API・Worker・DB 移行ジョブが Azure Database for PostgreSQL に接続する構成](docs/azure-managed.png)
 
-[staging と production の構築手順](infra/azure/README.md) を参照してください。Felix の共通 Terraform モジュールで環境別に基盤を用意します。[手動実行用の GitHub Actions](.github/workflows/azure.yml) から Felix の共通ワークフローを呼び出して公開します。初期化ではロールだけを登録し、デモデータは投入しません。
+[staging と production の構築手順](infra/azure/README.md) を参照してください。Felix の共通 Terraform モジュールで環境別に基盤を用意します。Azure の DB は Azure Database for PostgreSQL Flexible Server（PostgreSQL 17）を使います。[手動実行用の GitHub Actions](.github/workflows/azure.yml) から Felix の共通ワークフローを呼び出して公開します。初期化ではロールだけを登録し、デモデータは投入しません。
 
 ## Felix IdP の接続設定
 

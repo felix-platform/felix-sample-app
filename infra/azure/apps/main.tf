@@ -30,7 +30,7 @@ variable "web_digest" {
 }
 
 module "apps" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/azure/modules/container-apps?ref=32bbfb6fee69f5cbcba36898e3c382b11785e30e"
+  source = "git::https://github.com/felix-platform/felix.git//infra/azure/modules/container-apps?ref=d7704bdd1f14b549aeedb65e4ccb5a92a794b180"
 
   deployment     = var.deployment
   backend_digest = var.backend_digest
