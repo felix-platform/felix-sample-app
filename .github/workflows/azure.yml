@@ -1,0 +1,23 @@
+name: Deploy to Azure
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Deploy staging first. Production promotes the same images."
+        type: choice
+        required: true
+        default: staging
+        options: [staging, production]
+
+permissions: {}
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    uses: felix-platform/felix/.github/workflows/azure.yml@507d794e2173b7e3cf3e4af4a8fa7f3a96612bc8
+    with:
+      application: crm
+      target: ${{ inputs.target }}
