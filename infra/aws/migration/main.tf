@@ -15,6 +15,10 @@ terraform {
 
 variable "deployment" {
   type = any
+  validation {
+    condition     = can(regex("^https://[a-z0-9.-]+(:[0-9]+)?$", var.deployment.felix_idp_issuer))
+    error_message = "Refresh the environment deployment output with the Felix Auth issuer before deploying."
+  }
 }
 
 variable "backend_digest" {
@@ -27,7 +31,7 @@ provider "aws" {
 }
 
 module "migration" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-task?ref=507d794e2173b7e3cf3e4af4a8fa7f3a96612bc8"
+  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-task?ref=3fca7bc231672d9f8881182e00190eb2ebc3fa77"
 
   deployment     = var.deployment
   workload       = "migrate"

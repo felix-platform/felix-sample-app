@@ -8,6 +8,7 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
+import { auth } from "./shared/auth";
 import { Layout } from "./Layout";
 import { CustomerList } from "./features/customers/list/page";
 import { CustomerDetail } from "./features/customers/detail/page";
@@ -17,8 +18,15 @@ import { Theme } from "@astryxdesign/core/theme";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import "./vendors.css";
 
+// Consume code/state and restore the requested page before the router reads the URL.
+const loginFailed = await auth.handleCallback().then(
+  () => false,
+  () => true,
+);
 const client = new QueryClient();
-const root = createRootRoute({ component: Layout });
+const root = createRootRoute({
+  component: () => <Layout loginFailed={loginFailed} />,
+});
 const list = createRoute({
   getParentRoute: () => root,
   path: "/",

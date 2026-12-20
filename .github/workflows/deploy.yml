@@ -1,0 +1,27 @@
+name: Deploy
+on:
+  push:
+    branches: [main, release]
+
+permissions: {}
+
+jobs:
+  aws:
+    if: vars.DEPLOY_CLOUD == 'aws'
+    permissions:
+      contents: read
+      id-token: write
+    uses: felix-platform/felix/.github/workflows/aws.yml@3fca7bc231672d9f8881182e00190eb2ebc3fa77
+    with:
+      application: crm
+      target: ${{ github.ref == 'refs/heads/release' && 'production' || 'staging' }}
+
+  azure:
+    if: vars.DEPLOY_CLOUD == 'azure'
+    permissions:
+      contents: read
+      id-token: write
+    uses: felix-platform/felix/.github/workflows/azure.yml@3fca7bc231672d9f8881182e00190eb2ebc3fa77
+    with:
+      application: crm
+      target: ${{ github.ref == 'refs/heads/release' && 'production' || 'staging' }}

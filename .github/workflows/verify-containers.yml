@@ -1,0 +1,18 @@
+name: Check application images
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build web with a test public client
+        run: |
+          docker build --target web \
+            --build-arg VITE_FELIX_IDP_ISSUER=https://auth.example.invalid \
+            --build-arg VITE_FELIX_IDP_CLIENT_ID=ci-example-client .
+      - run: docker build --target aws-backend .

@@ -22,8 +22,15 @@ provider "azurerm" {
   features {}
 }
 
+variable "felix_idp_issuer" {
+  description = "Felix Auth HTTPS origin dedicated to this environment."
+  type        = string
+  nullable    = false
+}
+
 module "azure" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/azure?ref=507d794e2173b7e3cf3e4af4a8fa7f3a96612bc8"
+  source           = "git::https://github.com/felix-platform/felix.git//infra/azure?ref=3fca7bc231672d9f8881182e00190eb2ebc3fa77"
+  felix_idp_issuer = var.felix_idp_issuer
 
   name         = "crm"
   environment  = "production"
@@ -40,5 +47,5 @@ output "vault_name" {
 }
 
 output "callback_url" {
-  value = "${module.azure.deployment.origin}/auth/callback"
+  value = "${module.azure.deployment.origin}/"
 }
