@@ -41,7 +41,7 @@ variable "web_digest" {
 }
 
 module "apps" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-services?ref=3fca7bc231672d9f8881182e00190eb2ebc3fa77"
+  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-services?ref=b1432932ca2f26508713fb58df4aaef7e822ac26"
 
   deployment          = var.deployment
   felix_idp_client_id = var.felix_idp_client_id

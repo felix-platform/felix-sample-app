@@ -11,7 +11,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: felix-platform/felix/.github/workflows/aws.yml@3fca7bc231672d9f8881182e00190eb2ebc3fa77
+    uses: felix-platform/felix/.github/workflows/aws.yml@b1432932ca2f26508713fb58df4aaef7e822ac26
     with:
       application: crm
       target: ${{ github.ref == 'refs/heads/release' && 'production' || 'staging' }}
@@ -21,7 +21,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: felix-platform/felix/.github/workflows/azure.yml@3fca7bc231672d9f8881182e00190eb2ebc3fa77
+    uses: felix-platform/felix/.github/workflows/azure.yml@b1432932ca2f26508713fb58df4aaef7e822ac26
     with:
       application: crm
       target: ${{ github.ref == 'refs/heads/release' && 'production' || 'staging' }}
