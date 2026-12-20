@@ -63,7 +63,7 @@ terraform -chdir="$DIR" output -raw callback_url
 
 ## 2. Felix Auth に接続する
 
-ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/3fca7bc231672d9f8881182e00190eb2ebc3fa77/infra/auth#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/v0.29.0/infra/auth#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
 
 1. 対象環境の Felix Auth の「アプリケーションを作成」で「Felix SDK（公開クライアント）」を選ぶ。
 2. アプリケーション名（例 `crm`）と `terraform -chdir="$DIR" output -raw callback_url` で確認した URL を入力し、「作成」を押す。

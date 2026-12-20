@@ -1,6 +1,6 @@
 # AWS に公開する
 
-[Felix の AWS モジュール](https://github.com/felix-platform/felix/tree/3fca7bc231672d9f8881182e00190eb2ebc3fa77/infra/aws) を使う。基盤は環境ごとに Terraform で作成する。設定後は `main` への push でステージング、`release` への push で本番だけを更新する。Azure の契約やリソースは不要。
+[Felix の AWS モジュール](https://github.com/felix-platform/felix/tree/v0.29.0/infra/aws) を使う。基盤は環境ごとに Terraform で作成する。設定後は `main` への push でステージング、`release` への push で本番だけを更新する。Azure の契約やリソースは不要。
 
 ![ALB は Web を経由して API へ転送する。API・Worker・移行タスクが RDS に接続する](../../docs/aws-managed.png)
 
@@ -54,7 +54,7 @@ github = {
 }
 ```
 
-`github` を省略した場合、Terraform はデプロイ用ロールを作成しない。既存のロールを使う場合は [権限の例](https://github.com/felix-platform/felix/blob/3fca7bc231672d9f8881182e00190eb2ebc3fa77/infra/aws/modules/github-actions/main.tf) を参照。公開ロールには基盤 state や Secrets Manager の値を読む権限を付けない。タスク定義を書き換えて実行できる強い権限があるため、承認対象のコードと Dockerfile を確認する。
+`github` を省略した場合、Terraform はデプロイ用ロールを作成しない。既存のロールを使う場合は [権限の例](https://github.com/felix-platform/felix/blob/v0.29.0/infra/aws/modules/github-actions/main.tf) を参照。公開ロールには基盤 state や Secrets Manager の値を読む権限を付けない。タスク定義を書き換えて実行できる強い権限があるため、承認対象のコードと Dockerfile を確認する。
 
 ```bash
 ENV=staging
@@ -74,7 +74,7 @@ terraform -chdir="$DIR" output -raw callback_url
 
 ## 3. 認証と公開設定
 
-ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/3fca7bc231672d9f8881182e00190eb2ebc3fa77/infra/auth#公開クライアントを手動で登録する)を使う。`felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/v0.29.0/infra/auth#公開クライアントを手動で登録する)を使う。`felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
 
 1. 対象環境の Felix Auth の「アプリケーションを作成」で「Felix SDK（公開クライアント）」を選ぶ。
 2. アプリケーション名（例 `crm`）と `terraform -chdir="$DIR" output -raw callback_url` で確認した URL を入力し、「作成」を押す。

@@ -1,19 +1,10 @@
 ARG NODE_IMAGE=node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 
-FROM scratch AS manifests
+FROM ${NODE_IMAGE} AS dependencies
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
-
-# The SDK is pinned to a Git commit until the next package release.
-# Keep Git and its config out of both runtime images.
-FROM ${NODE_IMAGE} AS dependencies
-WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && git config --global url."https://github.com/".insteadOf ssh://git@github.com/
-COPY --from=manifests /app/ ./
 
 FROM dependencies AS web-build
 RUN --mount=type=cache,target=/root/.npm npm ci --workspace @crm/web --include=dev --no-audit --no-fund
