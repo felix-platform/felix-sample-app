@@ -10,7 +10,7 @@
   "dependencies": {
     "@astryxdesign/core": "^0.7.27",
     "@astryxdesign/theme-neutral": "^0.7.27",
-    "@felix/sdk": "git+https://github.com/felix-platform/felix.git#929501318ab0933dd4701927b5c4181d9857f254",
+    "@felix/sdk": "git+https://github.com/felix-platform/felix.git#1d084698f7331438bab2e48d49151364a46da23b",
     "@stylexjs/stylex": "^0.19.2",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",

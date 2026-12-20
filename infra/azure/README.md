@@ -63,9 +63,13 @@ terraform -chdir="$DIR" output -raw callback_url
 
 ## 2. Felix Auth に接続する
 
-ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/929501318ab0933dd4701927b5c4181d9857f254/infra/auth#アプリの自動登録を有効にする)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。各 GitHub Environment（`staging`、`production`）の **Secrets** に対応する認証サーバーと同じ `FELIX_DEPLOY_TOKEN` を設定する。登録用の鍵は環境ごとに分け、アプリのコンテナや Terraform には渡さない。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/1d084698f7331438bab2e48d49151364a46da23b/infra/auth#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
 
-GitHub Actions が `AZURE_DEPLOYMENT` を使い、DB 移行前に `crm` と `callback_url` を自動登録する。失敗した環境の移行と配備は中止する。API は `FELIX_IDP_ISSUER`、`APP_ORIGIN`、`DATABASE_URL` を受け取る。Web の [Nginx](../../apps/web/nginx.conf) が 8080 番で静的ファイルを配信し、同一オリジンの `/auth` と `/graphql` 配下を `127.0.0.1:4080` の API に転送する。ブラウザは `/auth/config` で公開 ID と発行元を取得する。準備完了の確認にも同じパスを使う。
+1. 対象環境の Felix Auth の「アプリケーションを作成」で「Felix SDK（公開クライアント）」を選ぶ。
+2. アプリケーション名（例 `crm`）と `terraform -chdir="$DIR" output -raw callback_url` で確認した URL を入力し、「作成」を押す。
+3. 発行された公開 ID を GitHub Environment（`staging`、`production`）の **Variables** に `FELIX_IDP_CLIENT_ID` として保存する。ステージングと本番で別々の ID を使う。
+
+配備ジョブは公開 ID の有無と形式を確認する。Felix Auth への登録や更新は行わない。API は `FELIX_IDP_ISSUER`、`FELIX_IDP_CLIENT_ID`、`APP_ORIGIN`、`DATABASE_URL` を受け取る。Web の [Nginx](../../apps/web/nginx.conf) が 8080 番で静的ファイルを配信し、同一オリジンの `/auth` と `/graphql` 配下を `127.0.0.1:4080` の API に転送する。ブラウザは `/auth/config` で公開 ID と発行元を取得する。準備完了の確認にも同じパスを使う。
 
 ## 3. GitHub Environments を設定する
 
@@ -92,7 +96,9 @@ repo:felix-platform@370527869/felix-sample-app@1501442553:environment:production
 
 ```bash
 REPO=felix-platform/felix-sample-app
-CLIENT_ID='<この環境の公開用 ID の client ID>'
+# 画面で設定済みなら次の1行は省略。対話入力で Felix Auth の公開 ID を貼り付ける。
+gh variable set FELIX_IDP_CLIENT_ID --repo "$REPO" --env "$ENV"
+CLIENT_ID='<Azure へのデプロイ用 ID の client ID>'
 gh variable set AZURE_CLIENT_ID --repo "$REPO" --env "$ENV" --body "$CLIENT_ID"
 gh variable set AZURE_TENANT_ID --repo "$REPO" --env "$ENV" --body "$(az account show --query tenantId -o tsv)"
 gh variable set AZURE_SUBSCRIPTION_ID --repo "$REPO" --env "$ENV" --body "$ARM_SUBSCRIPTION_ID"

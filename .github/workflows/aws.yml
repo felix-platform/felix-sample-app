@@ -17,9 +17,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: felix-platform/felix/.github/workflows/aws.yml@929501318ab0933dd4701927b5c4181d9857f254
-    secrets:
-      FELIX_DEPLOY_TOKEN: ${{ secrets.FELIX_DEPLOY_TOKEN }}
+    uses: felix-platform/felix/.github/workflows/aws.yml@1d084698f7331438bab2e48d49151364a46da23b
     with:
       application: crm
       target: ${{ inputs.target }}

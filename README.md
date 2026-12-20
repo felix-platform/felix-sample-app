@@ -1,21 +1,21 @@
 # Felix Sample App
 
-[Felix SDK](https://github.com/felix-platform/felix) を使った顧客管理のサンプルです。[API](apps/api/package.json) と [Web](apps/web/package.json) で `@felix/sdk` v0.29.0 の[リリース前のコミット](https://github.com/felix-platform/felix/commit/929501318ab0933dd4701927b5c4181d9857f254)に固定しています。`npm ci` で CLI も入るため、SDK 本体のクローンや個別ビルドは不要です。
+[Felix SDK](https://github.com/felix-platform/felix) を使った顧客管理のサンプルです。[API](apps/api/package.json) と [Web](apps/web/package.json) で `@felix/sdk` v0.29.0 の[リリース前のコミット](https://github.com/felix-platform/felix/commit/1d084698f7331438bab2e48d49151364a46da23b)に固定しています。`npm ci` で CLI も入るため、SDK 本体のクローンや個別ビルドは不要です。
 
 [開発手順｜請求書に備考を追加する](docs/steps.md) ・ [責務の早見表と処理の流れ](docs/development.md)
 
-顧客と請求書を管理し、Felix Auth にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で実装しています。Drizzle で顧客と請求書を1回だけ `LEFT JOIN` し、顧客別・承認状態別に件数と金額を集計します。Resolver が顧客ごとに1件にまとめた結果を、一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `graphql.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/packages/engine/viewerPermissionsPlugin.ts) が [請求書テーブル](apps/api/src/db/schema/invoices.ts) に付けた `definePermissions` のルールを自動検出して `viewerCan...` フィールドを生成します。
+顧客と請求書を管理し、Felix Auth にログインして閲覧範囲や承認権限を確認できるデモです。PostGraphile v5 が PostgreSQL 17 のテーブルと外部キーから CRUD と関連フィールドを生成します。[顧客ごとの請求書集計](apps/api/src/resolvers/invoiceStats.ts) は `defineQuery` で実装しています。Drizzle で顧客と請求書を1回だけ `LEFT JOIN` し、顧客別・承認状態別に件数と金額を集計します。Resolver が顧客ごとに1件にまとめた結果を、一覧と詳細に表示します。請求書の承認は `defineMutation` で定義し、`ctx.db` と `ctx.enqueue()` で更新とキュー登録をまとめます。[設定](apps/api/felix.config.ts) の `graphql.resolvers` で `src/resolvers/**/*.ts` を自動登録し、`db.schema` で Drizzle Kit の読み込み元を指定します。移行 SQL の生成と適用も同じ `felix.config.ts` を使います。[共通プラグイン](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/packages/engine/viewerPermissionsPlugin.ts) が [請求書テーブル](apps/api/src/db/schema/invoices.ts) に付けた `definePermissions` のルールを自動検出して `viewerCan...` フィールドを生成します。
 
-**認証**　[接続設定](#felix-auth-の接続設定)を `felix.config.ts` にまとめています。Felix Auth で本人を確認し、[事前登録](#ユーザーの事前登録)した有効な CRM ユーザーだけがログインできます。
+**認証**　環境ごとに [Felix Auth にアプリを登録](#felix-auth-の接続設定)し、発行された公開 ID を API に設定します。Felix Auth で本人を確認し、[事前登録](#ユーザーの事前登録)した有効な CRM ユーザーだけがログインできます。
 
 ```mermaid
 flowchart LR
-  Dev["npm run dev"] -->|ローカル登録| Auth["Felix Auth"]
-  CI["GitHub Actions"] -->|STG・本番の登録| Auth
+  Admin["管理者"] -->|アプリ名とコールバック URL を登録| Auth["Felix Auth"]
+  Admin -->|公開 ID を設定| API["CRM API"]
   Web["ブラウザ SDK"] <-->|ログインとトークン更新| Auth
-  Web -->|/auth/config で公開 ID を取得| API["CRM API"]
+  Web -->|/auth/config で公開 ID を取得| API
   Web -->|トークンと DPoP 証明| API
-  API -->|公開 ID の照会と本人確認| Auth
+  API -->|トークンと DPoP 証明を検証| Auth
   API -->|ユーザーと権限を照合| DB[("PostgreSQL")]
   Worker["CRM Worker"] -->|ジョブを取得| DB
 ```
@@ -26,22 +26,35 @@ PostGraphile の自動 CRUD と操作権限フィールド（`viewerCanXXX`）�
 
 ## Felix Auth の接続設定
 
-[felix.config.ts](apps/api/felix.config.ts) でアプリ名 `crm`、`auth.provider` に `"felix"`、`auth.userProfile` に CRM のユーザーとロールの対応を指定します。`client_id` や `client_secret` をコードや環境変数に書く必要はありません。
+ローカル・ステージング・本番で、それぞれ初回に管理者がアプリを登録します。`npm run dev` と GitHub Actions は登録内容を変更しません。公開クライアントのため `client_secret` は使いません。
 
-| 環境 | 自動登録のタイミング | 戻り先 |
+1. 対象環境の Felix Auth で「アプリケーション」→「アプリケーションを作成」を開きます。
+2. 「Felix SDK（公開クライアント）」を選び、アプリケーション名（例 `crm`）と下表のコールバック URL を1件入力して「作成」を押します。
+3. 発行された公開クライアント ID を、その環境の `FELIX_IDP_CLIENT_ID` に設定します。後から「認証情報」タブでも確認できます。
+
+| 環境 | コールバック URL | 公開 ID の設定先 |
 | --- | --- | --- |
-| ローカル | `npm run dev` で API と Vite を起動するとき | `http://127.0.0.1:5173/` |
-| ステージング・本番 | GitHub Actions で対象環境へ配備するとき | Terraform が出力する各環境の `origin` 直下の `/` |
+| ローカル | `http://127.0.0.1:5173/` | リポジトリ直下の `.env` |
+| [Azure](infra/azure/README.md) | 対象環境の Terraform 出力 `callback_url` | GitHub Environment の Variables（`staging` または `production`） |
+| [AWS](infra/aws/README.md) | 対象環境の Terraform 出力 `callback_url` | GitHub Environment の Variables（`aws-staging` または `aws-production`） |
 
-ローカルでは、アプリの登録に対応した Felix Auth を別途起動します。専用の PostgreSQL で移行とビルドを済ませ、Felix Auth 側で `ORIGIN=http://localhost:4318 FELIX_LOCAL_INBOX=1 npm start` を実行します。同じ OS ユーザーで [CRM を起動](#ローカルで試す)すると、SDK がローカル用の鍵を自動で読みます。開発用に `dev@crm.invalid` などを Felix Auth と [CRM](#ユーザーの事前登録) に登録します。確認コードは Felix Auth の `.local/otp` に保存され、外部にメールは送りません。
+ローカルでは、Felix Auth 側で専用の PostgreSQL への移行とビルドを済ませ、`ORIGIN=http://localhost:4318 FELIX_LOCAL_INBOX=1 npm start` で起動します。開発用アドレス（例 `dev@crm.invalid`）を使うと、確認コードは Felix Auth の `.local/otp` に保存されます。外部にメールは送りません。
 
-[ブラウザ SDK](apps/web/src/shared/auth.ts) は起動時に同じオリジンの `GET /auth/config` から公開 ID と発行元を読み、認可コード・PKCE・DPoP でログインします。同じ発行元とアプリ名なら再実行時にも ID は変わりません。登録内容は `npx felix oauth2client get default --json` で確認できます。
+[ローカルの DB 設定](#ローカルで試す)を残して、発行画面の「.env をコピー」で次の3行を追加します。既にキーがある場合は値を置き換えてください。
+
+```dotenv
+FELIX_IDP_ISSUER=http://localhost:4318
+FELIX_IDP_CLIENT_ID=<管理画面で発行した公開ID>
+APP_ORIGIN=http://127.0.0.1:5173
+```
+
+[felix.config.ts](apps/api/felix.config.ts) の `auth.provider` は `"felix"` です。[ブラウザ SDK](apps/web/src/shared/auth.ts) は同一オリジンの `GET /auth/config` から公開 ID と発行元を読み、認可コード・PKCE・DPoP でログインします。アプリの URL を変更する際は、管理画面のコールバック URL と `APP_ORIGIN` を揃えてください。発行元とアプリには別のホスト名を使います。
 
 ### GitHub Actions で配備する
 
-[Azure](infra/azure/README.md) または [AWS](infra/aws/README.md) の手順で、環境ごとに Felix Auth の発行元 `felix_idp_issuer` と GitHub Environment の Secret `FELIX_DEPLOY_TOKEN` を準備します。登録用の鍵は認証サーバーと配備ジョブだけが使います。
+[Azure](infra/azure/README.md) または [AWS](infra/aws/README.md) の手順で、環境ごとに発行元 `felix_idp_issuer` と公開 ID を設定します。`main` の「Deploy to Azure」または「Deploy to AWS」で `staging` か `production` を選びます。本番へはステージングに成功したイメージを昇格します。
 
-`main` の「Deploy to Azure」または「Deploy to AWS」で `staging` または `production` を選びます。各環境でイメージの準備後、DB 移行前にアプリを登録します。登録に失敗した環境の移行と配備は停止します。本番を選ぶとステージングに成功したイメージをそのまま昇格します。公開 ID のための再ビルドは不要です。
+配備ジョブは公開 ID の有無と形式を確認します。発行元・ID・戻り先の組み合わせは、配備後にログインして確認します。公開 ID を変更した場合は API に反映するため再起動または再配備が必要です。フロントのコード変更は不要です。
 
 ### ユーザーの事前登録
 
@@ -54,7 +67,7 @@ npx felix user create --email dev@crm.invalid --role MEMBER
 npx felix user create --email admin@crm.invalid --role ADMIN
 ```
 
-[登録 CLI](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/packages/sdk/createUser.ts) はメールを小文字にそろえて `crm.users` に保存します。Felix Auth への問い合わせやアカウント作成は行いません。既存のメールを再指定してもロールは変更されません。
+[登録 CLI](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/packages/sdk/createUser.ts) はメールを小文字にそろえて `crm.users` に保存します。Felix Auth への問い合わせやアカウント作成は行いません。既存のメールを再指定してもロールは変更されません。
 
 [設定](apps/api/felix.config.ts) の `auth.userProfile.usernameField: "email"` に従い、リクエストごとに Felix Auth が返す確認済みの `email` を `crm.users.email` と照合します。
 
@@ -84,11 +97,11 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 
 | 場所 | 役割 |
 |---|---|
-| [Worker](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/packages/sdk/worker.ts) | `defineWorkflow` と `defineSchedule` による定期実行と請求書集計 |
-| [packages/engine](https://github.com/felix-platform/felix/tree/929501318ab0933dd4701927b5c4181d9857f254/packages/engine) | Hono の起動、PostGraphile の初期化、RLS 用の設定、操作権限フィールド、スキーマ出力 |
-| [packages/sdk](https://github.com/felix-platform/felix/tree/929501318ab0933dd4701927b5c4181d9857f254/packages/sdk) | [felix.config.ts](apps/api/felix.config.ts) を読み、[CLI](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/packages/sdk/cli.ts) から API・Worker 起動、DB 移行、型生成を実行。Resolver に Drizzle を提供 |
-| [packages/auth](https://github.com/felix-platform/felix/tree/929501318ab0933dd4701927b5c4181d9857f254/packages/auth) | Felix Auth への検証依頼、Hono の認証ミドルウェア |
-| [packages/browser](https://github.com/felix-platform/felix/tree/929501318ab0933dd4701927b5c4181d9857f254/packages/browser) | ログイン、トークン更新、認証付き API リクエスト、ログアウト |
+| [Worker](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/packages/sdk/worker.ts) | `defineWorkflow` と `defineSchedule` による定期実行と請求書集計 |
+| [packages/engine](https://github.com/felix-platform/felix/tree/1d084698f7331438bab2e48d49151364a46da23b/packages/engine) | Hono の起動、PostGraphile の初期化、RLS 用の設定、操作権限フィールド、スキーマ出力 |
+| [packages/sdk](https://github.com/felix-platform/felix/tree/1d084698f7331438bab2e48d49151364a46da23b/packages/sdk) | [felix.config.ts](apps/api/felix.config.ts) を読み、[CLI](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/packages/sdk/cli.ts) から API・Worker 起動、DB 移行、型生成を実行。Resolver に Drizzle を提供 |
+| [packages/auth](https://github.com/felix-platform/felix/tree/1d084698f7331438bab2e48d49151364a46da23b/packages/auth) | Felix Auth への検証依頼、Hono の認証ミドルウェア |
+| [packages/browser](https://github.com/felix-platform/felix/tree/1d084698f7331438bab2e48d49151364a46da23b/packages/browser) | ログイン、トークン更新、認証付き API リクエスト、ログアウト |
 
 ## ローカルで試す
 
@@ -173,10 +186,10 @@ WHERE id = 'existing' AND issuer = 'https://auth.example.org'
 
 [デフォルト権限](apps/api/src/db/migrations/0000_init.sql) の適用後、同じマイグレーションロールが `crm` に作る新規テーブルには `app_user` の CRUD 権限が自動で付きます。RLS はテーブルごとに定義してください。既存の請求書の列権限は維持します。
 
-既存DBでも API 更新前に `npm run migrate` を実行してください。Drizzle の適用後に [dbos.ts](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/packages/sdk/dbos.ts) が DBOS の管理テーブルを準備し、承認時のキュー登録に必要な列権限を `app_user` に付与します。
+既存DBでも API 更新前に `npm run migrate` を実行してください。Drizzle の適用後に [dbos.ts](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/packages/sdk/dbos.ts) が DBOS の管理テーブルを準備し、承認時のキュー登録に必要な列権限を `app_user` に付与します。
 
 - [felix.config.ts](apps/api/felix.config.ts) で `export const db = pgSchema("crm")` と名前空間を定義します。[apps/api/src/db/schema/](apps/api/src/db/schema/) では `db.table(...)` と行単位のポリシーを同じファイルに書きます。変更時は `npm run generate` で SQL を生成し、レビューしてから `npm run migrate` で適用します。[初期SQL](apps/api/src/db/migrations/0000_init.sql) に DB ロール `app_user` の作成・権限付与・PostGraphile の列設定を含めています。初回は専用の空の PostgreSQL 環境を使ってください。
-- [共通サーバー](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/packages/engine/httpServer.ts) で Origin、アクセストークンと DPoP 証明を検証し、[felix.config.ts](apps/api/felix.config.ts) の `graphql.expose` で `crm` 内の `customers` と `invoices` だけを自動 CRUD の対象にします。新しいテーブルは [公開リストに追加](docs/steps.md#新しいテーブルを追加する) するまで対象外です。`graphql.dbRole` は `app_user`、`app.owner` は登録したユーザー ID、`app.user_role` は `ADMIN` または `MEMBER` です。
+- [共通サーバー](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/packages/engine/httpServer.ts) で Origin、アクセストークンと DPoP 証明を検証し、[felix.config.ts](apps/api/felix.config.ts) の `graphql.expose` で `crm` 内の `customers` と `invoices` だけを自動 CRUD の対象にします。新しいテーブルは [公開リストに追加](docs/steps.md#新しいテーブルを追加する) するまで対象外です。`graphql.dbRole` は `app_user`、`app.owner` は登録したユーザー ID、`app.user_role` は `ADMIN` または `MEMBER` です。
 - [React 画面](apps/web/src/features) は Tailwind CSS と TanStack Router を使用。会社名から顧客詳細（`/customers/$id`）を開けます。
 - [TanStack Query](apps/web/src/shared/queries.ts) は担当者別に GraphQL の取得結果をキャッシュします。変更時は `["crm", owner]` で始まるキーをまとめて無効化し、表示中のデータを再取得します。
 
@@ -188,7 +201,7 @@ WHERE id = 'existing' AND issuer = 'https://auth.example.org'
 
 ## フロントエンド開発
 
-API は 4080 番で起動します。[Vite](apps/web/vite.config.ts) は `/auth` と `/graphql` を API に転送します。`npm run dev` では API のポートを Vite に自動で渡します。ビルドした画面を試すときは開発サーバーを停止し、`npm run build` の後に `npm start`（API のみ）と `npm run preview` を別々のターミナルで実行します。登録した戻り先と揃えるため、どちらも 5173 番を使います。
+API は 4080 番で起動します。[Vite](apps/web/vite.config.ts) は `/auth` と `/graphql` を API に転送します。`npm run dev` では API のポートを Vite に自動で渡します。ビルドした画面を試すときは開発サーバーを停止し、`npm run build` の後に `npm start`（API のみ）と `npm run preview` を別々のターミナルで実行します。どちらも `APP_ORIGIN` と同じホストとポート（既定値は `127.0.0.1:5173`）を使います。
 
 別の静的ホストに配備する場合は `apps/web/dist/` を公開し、`/auth/*` と `/graphql` を API へ転送します。画面の直リンクには SPA 用に `index.html` を返す設定が必要です。
 
@@ -207,7 +220,7 @@ Codegen が生成するのは [TypeScript の型と型付きドキュメント](
 
 顧客・請求書の識別には PostgreSQL の主キーに対応する `rowId`（UUID）を使います。詳細画面の URL、一覧の行キー、更新・削除・承認で同じ値を使えます。
 
-[SDK](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/packages/sdk/index.ts) が PostGraphile の標準機能でマイグレーション済み DB からスキーマを書き出します。出力先は [felix.config.ts](apps/api/felix.config.ts) から見た `../web/schema.graphql` です。Codegen に API 起動やログインは不要です。
+[SDK](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/packages/sdk/index.ts) が PostGraphile の標準機能でマイグレーション済み DB からスキーマを書き出します。出力先は [felix.config.ts](apps/api/felix.config.ts) から見た `../web/schema.graphql` です。Codegen に API 起動やログインは不要です。
 
 ```sh
 npm run codegen
@@ -246,7 +259,7 @@ query CustomerInvoicesAndStats($rowId: UUID!) {
 
 請求書に担当者のコピーは持たせず、顧客の RLS で見える行に紐づく請求書だけを読み書きできます。
 
-[請求書詳細](apps/web/src/features/invoices/detail/query.graphql)では GraphQL の `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` で編集・削除・承認ボタンを出し分けます。[definePermissions による請求書の権限定義](apps/api/src/db/schema/invoices.ts) を移行SQLの生成時と [GraphQL の取得SQLの組み立て時](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/packages/engine/viewerPermissionsPlugin.ts) に使います。権限条件を変更したときは、DB への移行適用と API 再起動の両方が必要です。[表示と RLS の共通ルール](docs/development.md#操作ボタンの表示を変更する) を参照してください。
+[請求書詳細](apps/web/src/features/invoices/detail/query.graphql)では GraphQL の `viewerCanUpdate`、`viewerCanDelete`、`viewerCanApprove` で編集・削除・承認ボタンを出し分けます。[definePermissions による請求書の権限定義](apps/api/src/db/schema/invoices.ts) を移行SQLの生成時と [GraphQL の取得SQLの組み立て時](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/packages/engine/viewerPermissionsPlugin.ts) に使います。権限条件を変更したときは、DB への移行適用と API 再起動の両方が必要です。[表示と RLS の共通ルール](docs/development.md#操作ボタンの表示を変更する) を参照してください。
 
 ### 画面を追加するときの配置
 

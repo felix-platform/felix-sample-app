@@ -21,6 +21,12 @@ variable "deployment" {
   }
 }
 
+variable "felix_idp_client_id" {
+  description = "Public ID from the Felix Auth console for this environment."
+  type        = string
+  nullable    = false
+}
+
 variable "backend_digest" {
   type = string
 }
@@ -35,11 +41,12 @@ variable "web_digest" {
 }
 
 module "apps" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-services?ref=929501318ab0933dd4701927b5c4181d9857f254"
+  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-services?ref=1d084698f7331438bab2e48d49151364a46da23b"
 
-  deployment     = var.deployment
-  backend_digest = var.backend_digest
-  web_digest     = var.web_digest
+  deployment          = var.deployment
+  felix_idp_client_id = var.felix_idp_client_id
+  backend_digest      = var.backend_digest
+  web_digest          = var.web_digest
 }
 
 output "services" {
