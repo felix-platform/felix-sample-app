@@ -60,12 +60,9 @@ services:
       NODE_ENV: development
       DATABASE_URL: *runtime
       APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:5173}
-      IDP_ISSUER: ${IDP_ISSUER:-http://127.0.0.1:9000}
-      IDP_CLIENT_ID: ${IDP_CLIENT_ID:-}
-      IDP_CLIENT_SECRET: ${IDP_CLIENT_SECRET:-}
-      SESSION_SECRET: ${SESSION_SECRET:-}
+      FELIX_IDP_ISSUER: ${FELIX_IDP_ISSUER:-http://localhost:4318}
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/auth/me').then(r => process.exit(r.ok ? 0 : 1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/auth/config').then(r => process.exit(r.ok ? 0 : 1))"]
       interval: 5s
       timeout: 4s
       retries: 24

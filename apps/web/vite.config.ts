@@ -6,12 +6,14 @@ import tailwindcss from "@tailwindcss/vite";
 const cert = fileURLToPath(
   new URL("../../.local-tls/cert.pem", import.meta.url),
 );
-const https = existsSync(cert)
-  ? {
-      cert: readFileSync(cert),
-      key: readFileSync(new URL("../../.local-tls/key.pem", import.meta.url)),
-    }
-  : undefined;
+// Development always uses the HTTP loopback registered by the SDK.
+const https =
+  process.env.LOCAL_HTTPS === "1" && existsSync(cert)
+    ? {
+        cert: readFileSync(cert),
+        key: readFileSync(new URL("../../.local-tls/key.pem", import.meta.url)),
+      }
+    : undefined;
 const api = `http://127.0.0.1:${process.env.API_PORT ?? 4080}`;
 const proxy = {
   "/auth": api,

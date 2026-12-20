@@ -19,6 +19,10 @@ provider "azurerm" {
 
 variable "deployment" {
   type = any
+  validation {
+    condition     = can(regex("^https://[a-z0-9.-]+(:[0-9]+)?$", var.deployment.felix_idp_issuer))
+    error_message = "Refresh the environment deployment output with the Felix Auth issuer before deploying."
+  }
 }
 
 variable "backend_digest" {
@@ -30,7 +34,7 @@ variable "web_digest" {
 }
 
 module "apps" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/azure/modules/container-apps?ref=507d794e2173b7e3cf3e4af4a8fa7f3a96612bc8"
+  source = "git::https://github.com/felix-platform/felix.git//infra/azure/modules/container-apps?ref=929501318ab0933dd4701927b5c4181d9857f254"
 
   deployment     = var.deployment
   backend_digest = var.backend_digest

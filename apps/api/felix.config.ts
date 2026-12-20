@@ -13,18 +13,12 @@ export default defineConfig({
   },
   auth: {
     provider: "felix",
-    issuer: process.env.FELIX_IDP_ISSUER ?? "http://localhost:4318",
-    origin: process.env.APP_ORIGIN ?? "http://127.0.0.1:5173",
     userProfile: {
       table: "users",
       usernameField: "email",
       active: "active",
       role: { via: "roleId", field: "roles.code" },
     },
-  },
-  frontend: {
-    clientId: "VITE_FELIX_CLIENT_ID",
-    issuer: "VITE_FELIX_ISSUER",
   },
   graphql: {
     schema: db.schemaName,

@@ -49,6 +49,7 @@ Terraform 1.11 以上、Azure CLI、GitHub CLI、jq が必要。例では Japan 
 ```bash
 ENV=staging
 export ARM_SUBSCRIPTION_ID='<subscription-id>'
+export TF_VAR_felix_idp_issuer='https://auth-staging.example.com'
 TF_STATE_STORAGE='<state-storage-account>'
 az account set --subscription "$ARM_SUBSCRIPTION_ID"
 az account show --query '[name,id,tenantId]' -o table
@@ -60,17 +61,11 @@ terraform -chdir="$DIR" output -raw callback_url
 
 初回に Key Vault の権限反映待ちで 403 が出た場合は、対象の権限と実行者を確認してから同じ構成で再度 apply する。PostgreSQL は VNet 内でのみ接続できる。接続には `sslmode=verify-full` を使い、ストレージは 32 GiB から自動拡張する。基盤を変更した場合は手順3の GitHub 変数にも変更を反映する。
 
-## 2. Felix IdP と接続する
+## 2. Felix Auth に接続する
 
-[Felix IdP](https://github.com/felix-platform/felix-idp) で環境ごとに OIDC クライアントを用意する。前の手順で出力した HTTPS のコールバック URL を登録する。次の3件を `terraform -chdir="$DIR" output -raw vault_name` が示すアプリ用 Key Vault に登録する。秘密値は Azure ポータルや秘密管理ツールで設定する。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/929501318ab0933dd4701927b5c4181d9857f254/infra/auth#アプリの自動登録を有効にする)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。各 GitHub Environment（`staging`、`production`）の **Secrets** に対応する認証サーバーと同じ `FELIX_DEPLOY_TOKEN` を設定する。登録用の鍵は環境ごとに分け、アプリのコンテナや Terraform には渡さない。
 
-| 名前 | 設定値 |
-| --- | --- |
-| `idp-issuer` | 環境ごとの HTTPS issuer |
-| `idp-client-id` | 対象クライアントの ID |
-| `idp-client-secret` | 対象クライアントのシークレット |
-
-`APP_ORIGIN`、`SESSION_SECRET`、`DATABASE_URL` は基盤側から渡す。Web コンテナの [Nginx](../../apps/web/nginx.conf) が 8080 番で静的ファイルを配信し、同一オリジンの `/auth` と `/graphql` 配下を `127.0.0.1:4080` の API に転送する。Worker には IdP の認証情報を渡さない。
+GitHub Actions が `AZURE_DEPLOYMENT` を使い、DB 移行前に `crm` と `callback_url` を自動登録する。失敗した環境の移行と配備は中止する。API は `FELIX_IDP_ISSUER`、`APP_ORIGIN`、`DATABASE_URL` を受け取る。Web の [Nginx](../../apps/web/nginx.conf) が 8080 番で静的ファイルを配信し、同一オリジンの `/auth` と `/graphql` 配下を `127.0.0.1:4080` の API に転送する。ブラウザは `/auth/config` で公開 ID と発行元を取得する。準備完了の確認にも同じパスを使う。
 
 ## 3. GitHub Environments を設定する
 
@@ -130,7 +125,7 @@ Felix の `infra/azure/scripts/release.sh` は [移行ジョブ](migration/main.
 
 ## 5. 最初の管理者を事前登録する
 
-初回公開だけでは CRM ユーザーは存在しない。IdP でメール確認済みの本人のアドレスを、対象環境の移行ジョブから `felix user create` で登録する。[ジョブの実行時オーバーライド](https://learn.microsoft.com/ja-jp/azure/container-apps/jobs) はこの1回だけに適用される。ジョブの管理権限がある運用担当者が対象のサブスクリプションを確認して実行する。
+初回公開だけでは CRM ユーザーは存在しない。Felix Auth でメール確認済みの本人のアドレスを、対象環境の移行ジョブから `felix user create` で登録する。[ジョブの実行時オーバーライド](https://learn.microsoft.com/ja-jp/azure/container-apps/jobs) はこの1回だけに適用される。ジョブの管理権限がある運用担当者が対象のサブスクリプションを確認して実行する。
 
 ```bash
 GROUP="rg-crm-$ENV"

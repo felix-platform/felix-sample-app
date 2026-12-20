@@ -3,12 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "deploy": "felix deploy",
     "generate": "npm run generate --workspace @crm/api",
     "migrate": "npm run migrate --workspace @crm/api",
     "start": "npm run start --workspace @crm/api",
     "dev": "felix dev",
-    "build": "npm run typecheck && felix build",
+    "build": "npm run typecheck && npm run build --workspace @crm/web",
     "codegen": "npm run codegen --workspace @crm/api",
     "typecheck": "tsc --noEmit",
     "preview": "npm run preview --workspace @crm/web",

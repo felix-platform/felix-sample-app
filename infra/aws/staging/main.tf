@@ -44,8 +44,15 @@ provider "aws" {
   allowed_account_ids = [var.account_id]
 }
 
+variable "felix_idp_issuer" {
+  description = "Felix Auth HTTPS origin dedicated to this environment."
+  type        = string
+  nullable    = false
+}
+
 module "aws" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/aws?ref=507d794e2173b7e3cf3e4af4a8fa7f3a96612bc8"
+  source           = "git::https://github.com/felix-platform/felix.git//infra/aws?ref=929501318ab0933dd4701927b5c4181d9857f254"
+  felix_idp_issuer = var.felix_idp_issuer
 
   name           = "crm"
   environment    = "staging"
@@ -60,11 +67,7 @@ output "deployment" {
 }
 
 output "callback_url" {
-  value = "${module.aws.deployment.origin}/auth/callback"
-}
-
-output "idp_secrets" {
-  value = module.aws.idp_secrets
+  value = "${module.aws.deployment.origin}/"
 }
 
 output "deploy_role_arn" {

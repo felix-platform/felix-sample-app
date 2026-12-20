@@ -1,7 +1,5 @@
-import { createAuthClient } from "@felix/sdk/browser";
+import { createManagedAuthClient } from "@felix/sdk/browser";
 
-export const auth = createAuthClient({
-  issuer: import.meta.env.VITE_FELIX_ISSUER,
-  clientId: import.meta.env.VITE_FELIX_CLIENT_ID,
+export const auth = createManagedAuthClient({
   onSessionChange: () => window.location.reload(),
 });

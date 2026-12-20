@@ -1,6 +1,6 @@
 # AWS に公開する
 
-[Felix の AWS モジュール](https://github.com/felix-platform/felix/tree/507d794e2173b7e3cf3e4af4a8fa7f3a96612bc8/infra/aws) を使う。基盤は環境ごとに Terraform で作成する。その後は GitHub Actions の **Deploy to AWS** から必要なときにリリースする。push や PR からはデプロイしない。Azure の契約やリソースは不要。
+[Felix の AWS モジュール](https://github.com/felix-platform/felix/tree/929501318ab0933dd4701927b5c4181d9857f254/infra/aws) を使う。基盤は環境ごとに Terraform で作成する。その後は GitHub Actions の **Deploy to AWS** から必要なときにリリースする。push や PR からはデプロイしない。Azure の契約やリソースは不要。
 
 ![ALB は Web を経由して API へ転送する。API・Worker・移行タスクが RDS に接続する](../../docs/aws-managed.png)
 
@@ -44,16 +44,17 @@ gh api "repos/$REPO" --jq '"\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"'
 `infra/aws/staging/terraform.tfvars` に、対象環境の設定を保存する。以下は記入例。`*.tfvars` は Git の管理対象外。
 
 ```hcl
-account_id     = "123456789012"
-hostname       = "crm-staging.example.com"
-hosted_zone_id = "Z01234567890EXAMPLE"
+account_id       = "123456789012"
+hostname         = "crm-staging.example.com"
+hosted_zone_id   = "Z01234567890EXAMPLE"
+felix_idp_issuer = "https://auth-staging.example.com"
 github = {
   repository     = "felix-platform@370527869/felix-sample-app@1501442553"
   release_bucket = "example-crm-release-staging"
 }
 ```
 
-`github` を省略した場合、Terraform はデプロイ用ロールを作成しない。既存のロールを使う場合は [権限の例](https://github.com/felix-platform/felix/blob/507d794e2173b7e3cf3e4af4a8fa7f3a96612bc8/infra/aws/modules/github-actions/main.tf) を参照。公開ロールには基盤 state や Secrets Manager の値を読む権限を付けない。タスク定義を書き換えて実行できる強い権限があるため、承認対象のコードと Dockerfile を確認する。
+`github` を省略した場合、Terraform はデプロイ用ロールを作成しない。既存のロールを使う場合は [権限の例](https://github.com/felix-platform/felix/blob/929501318ab0933dd4701927b5c4181d9857f254/infra/aws/modules/github-actions/main.tf) を参照。公開ロールには基盤 state や Secrets Manager の値を読む権限を付けない。タスク定義を書き換えて実行できる強い権限があるため、承認対象のコードと Dockerfile を確認する。
 
 ```bash
 ENV=staging
@@ -67,14 +68,15 @@ terraform -chdir="$DIR" init -backend-config="bucket=$FOUNDATION_BUCKET" -backen
 terraform -chdir="$DIR" plan -out=foundation.tfplan
 terraform -chdir="$DIR" apply foundation.tfplan
 terraform -chdir="$DIR" output -raw callback_url
-terraform -chdir="$DIR" output -json idp_secrets
 ```
 
 適用前に作成・更新・削除の一覧を確認する。公開用バケット名は `github.release_bucket` と一致させる。基盤の保存先は `foundation/crm/<環境名>/terraform.tfstate`。本番は `production/terraform.tfvars` を別途作成し、`ENV=production` で本番用のバケットを使う。
 
 ## 3. 認証と公開設定
 
-[Felix IdP](https://github.com/felix-platform/felix-idp) に、環境ごとに `callback_url` を登録する。前の手順で表示した Secrets Manager の保存先に `IDP_ISSUER`（HTTPS）、`IDP_CLIENT_ID`、`IDP_CLIENT_SECRET` をそれぞれプレーンテキストのシークレットとして保存する。JSON のラッパーは付けない。DB 接続 URL と `SESSION_SECRET` は基盤で自動生成する。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/929501318ab0933dd4701927b5c4181d9857f254/infra/auth#アプリの自動登録を有効にする)を使う。`felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。各 GitHub Environment（`aws-staging`、`aws-production`）の **Secrets** に、対応する認証サーバーと同じ `FELIX_DEPLOY_TOKEN` を設定する。登録用の鍵は環境ごとに分け、アプリのコンテナや Terraform には渡さない。
+
+GitHub Actions が `crm` と `callback_url` を自動登録する。ブラウザは API の `/auth/config` で公開 ID と発行元を取得する。ALB のヘルスチェックもこのパスを使う。
 
 次の変数を **対象の** GitHub Environment に登録する。`AWS_DEPLOYMENT` は接続先情報や ARN を含むが、秘密値を含まない。基盤に変更があれば再登録する。
 
@@ -94,14 +96,15 @@ terraform -chdir="$DIR" output -json deployment | jq -ce . |
 `main` の Actions → [Deploy to AWS](../../.github/workflows/aws.yml) → Run workflow を開く。`staging` を選ぶとステージングだけに公開する。`production` を選ぶと同じ実行内でステージングに公開し、本番の承認後に同じイメージを ECR にコピーする。
 
 1. [Dockerfile](../../Dockerfile) の `web` と `aws-backend` をビルドする。`aws-backend` は通常の `backend` に [RDS 公開 CA バンドル](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)を追加する。ダウンロード時の SHA-256 が変わった場合は、AWS の公開元と内容を確認して Dockerfile のチェックサムを更新する。
-2. [DB 移行タスク](migration/main.tf)で `npm run deploy:db --workspace @crm/api` を実行する。マイグレーション、初期ロール、実行用 DB ログインを設定する。デモデータは投入しない。
-3. 移行成功後に [ECS サービス](apps/main.tf) を更新する。デプロイ時には ECR のダイジェスト、移行タスクの終了コード、サービスの稼働数とタスク定義 ARN を照合する。公開用 state は `release/crm/<環境名>/migration.tfstate` と `apps.tfstate` に分かれる。
+2. 環境の `AWS_DEPLOYMENT` を使って Felix Auth に登録する。失敗した環境の移行と配備は中止する。
+3. [DB 移行タスク](migration/main.tf)で `npm run deploy:db --workspace @crm/api` を実行する。マイグレーション、初期ロール、実行用 DB ログインを設定する。デモデータは投入しない。
+4. 移行成功後に [ECS サービス](apps/main.tf) を更新する。デプロイ時には ECR のダイジェスト、移行タスクの終了コード、サービスの稼働数とタスク定義 ARN を照合する。公開用 state は `release/crm/<環境名>/migration.tfstate` と `apps.tfstate` に分かれる。
 
 移行に失敗したら CloudWatch Logs の `/ecs/crm-<環境名>/migrate` と ECS の実行 ARN を確認する。待機がタイムアウトしてもタスクが実行中の可能性がある。実行結果を確認してから再実行する。サービスは ECS のデプロイサーキットブレーカーを使う。DB の変更は自動で戻らないため、旧版でも動く変更を先に行う。
 
 ## 5. 最初の管理者を登録する
 
-初回公開が成功した直後、IdP のメール確認を済ませた管理者を CRM に事前登録する。対象環境の運用担当者が、移行タスクのコマンドだけを上書きして1回実行する。メールアドレスはタスクの実行情報に含まれる。
+初回公開が成功した直後、Felix Auth のメール確認を済ませた管理者を CRM に事前登録する。対象環境の運用担当者が、移行タスクのコマンドだけを上書きして1回実行する。メールアドレスはタスクの実行情報に含まれる。
 
 ```bash
 CLUSTER="crm-$ENV"
