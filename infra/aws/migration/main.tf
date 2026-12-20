@@ -31,7 +31,7 @@ provider "aws" {
 }
 
 module "migration" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-task?ref=ae982200db9ec849d648074f6ddfb7ef49da967a"
+  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-task?ref=3fca7bc231672d9f8881182e00190eb2ebc3fa77"
 
   deployment     = var.deployment
   workload       = "migrate"

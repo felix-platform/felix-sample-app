@@ -1,6 +1,6 @@
 # Azure に公開する
 
-最初に基盤を Terraform で作る。以降のアプリ更新は GitHub Actions の **Deploy to Azure** から実行する。push や PR からは公開されない。以下はリポジトリ直下から Bash で実行する。
+最初に基盤を Terraform で作る。設定後は `main` への push でステージング、`release` への push で本番だけを更新する。以下はリポジトリ直下から Bash で実行する。
 
 ![Web と API は同じ Container App に配置し、API・Worker・移行ジョブからマネージド DB に接続する](../../docs/azure-managed.png)
 
@@ -20,7 +20,7 @@ DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環�
 
 ## アプリ側と Felix 側の分担
 
-このリポジトリで環境ごとの設定、CRM 固有の DB 移行コマンド、[Dockerfile](../../Dockerfile) と[手動起動用の azure.yml](../../.github/workflows/azure.yml) を管理する。[Felix](https://github.com/felix-platform/felix) で共通の Terraform モジュールと公開ワークフローを管理する。更新時は下記4つの `main.tf` の `ref` と `azure.yml` の `uses` を同じコミットに揃える。
+このリポジトリで環境ごとの設定、CRM 固有の DB 移行コマンド、[Dockerfile](../../Dockerfile) と[deploy.yml](../../.github/workflows/deploy.yml) を管理する。[Felix](https://github.com/felix-platform/felix) で共通の Terraform モジュールと公開ワークフローを管理する。更新時は下記4つの `main.tf` の `ref` と `deploy.yml` の Azure ジョブの `uses` を同じコミットに揃える。
 
 | 適用順 | このリポジトリの設定 | Felix のモジュール |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ terraform -chdir="$DIR" output -raw callback_url
 
 ## 2. Felix Auth に接続する
 
-ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/ae982200db9ec849d648074f6ddfb7ef49da967a/infra/auth#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/3fca7bc231672d9f8881182e00190eb2ebc3fa77/infra/auth#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
 
 1. 対象環境の Felix Auth の「アプリケーションを作成」で「Felix SDK（公開クライアント）」を選ぶ。
 2. アプリケーション名（例 `crm`）と `terraform -chdir="$DIR" output -raw callback_url` で確認した URL を入力し、「作成」を押す。
@@ -75,7 +75,7 @@ API は `FELIX_IDP_ISSUER`、`FELIX_IDP_CLIENT_ID`、`APP_ORIGIN`、`DATABASE_UR
 
 ## 3. GitHub Environments を設定する
 
-`felix-platform/felix-sample-app` の Settings → Environments に `staging` と `production` を作成する。どちらもデプロイ元を `main` に限定し、本番には **Required reviewers** を設定する。承認ゲートはリポジトリ設定で有効になる。Actions の許可リストを使う場合は、Felix の[再利用可能なワークフロー](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)と利用するアクションを許可する。
+`felix-platform/felix-sample-app` の Settings → Environments に `staging` と `production` を作成する。Deployment branches and tags では `staging` に `main` ブランチだけ、`production` に `release` ブランチだけを許可する。Actions の許可リストを使う場合は、Felix の[再利用可能なワークフロー](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)と利用するアクションを許可する。
 
 [GitHub Actions の OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-azure) 用に環境別の ID を作成する。issuer は `https://token.actions.githubusercontent.com`、audience は `api://AzureADTokenExchange`。subject は以下のうち対応する1つだけを登録する。このリポジトリでは [GitHub の不変 ID を含む subject](https://docs.github.com/en/actions/reference/security/oidc) を使う。別のリポジトリでは [識別子の確認手順](../aws/README.md#github-の-oidc-識別子)で形式と ID を確認し、置き換える。
 
@@ -89,8 +89,7 @@ repo:felix-platform@370527869/felix-sample-app@1501442553:environment:production
 | 自環境のリソースグループ | Reader、Container Apps Contributor、Container Apps Jobs Contributor |
 | 自環境の API・Worker・移行ジョブ用 ID | Managed Identity Operator |
 | 自環境の `felix-release-<環境名>` コンテナ | Storage Blob Data Contributor |
-| 各環境の ACR | 自環境の公開用 ID に [AcrPush](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-rbac-built-in-roles-overview)（本番も Web をビルドしてプッシュする） |
-| [イメージの昇格](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-import-images) | production の ID に両 ACR の Container Registry Data Importer and Data Reader |
+| 自環境の ACR | [AcrPush](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-rbac-built-in-roles-overview) |
 
 公開用 ID は DB 移行ジョブを開始・変更できるため、信頼できるブランチだけに限定する。基盤の state や Key Vault の秘密値を読み取る権限は付与しない。
 
@@ -109,21 +108,17 @@ terraform -chdir="$DIR" output -json deployment | jq -ce . |
   gh variable set AZURE_DEPLOYMENT --repo "$REPO" --env "$ENV"
 ```
 
-production に限り、コピー元として staging の ACR のリソース ID も保存する。以下は **staging の基盤作成者** が実行する。
-
-```bash
-terraform -chdir=infra/azure/staging output -json deployment | jq -er .registry_id |
-  gh variable set STAGING_REGISTRY_ID --repo "$REPO" --env production
-```
-
 ## 4. 公開する
 
-![本番は staging のバックエンドをコピーし、Web を本番用にビルドする](../../docs/azure-deployment-felix-auth.png)
+初回にリポジトリの Actions 変数で Azure を選ぶ。環境ごとの設定が完了してから一度だけ実行する。
 
-`main` 反映後、Actions → [Deploy to Azure](../../.github/workflows/azure.yml) → Run workflow で対象を選択する。呼び出し元は Felix の共通ワークフローに `application: crm` と選択した `target` を渡す。承認と OIDC はこのリポジトリの環境設定を使う。
+```bash
+gh variable set DEPLOY_CLOUD --repo "$REPO" --body azure
+```
 
-- **staging** は Web とバックエンドをビルドし、staging の ACR に登録する。
-- **production** は同じ実行内で staging を先に公開する。staging 成功後に本番の承認を経てバックエンドをダイジェスト指定で本番 ACR にコピーする。Web は同じコミットから本番の公開 ID と発行元でビルドし、本番 ACR にプッシュする。各イメージのダイジェストを照合し、不一致なら停止する。承認前に staging で手動の業務確認もできる。
+[Deploy](../../.github/workflows/deploy.yml) の Azure ジョブは `main` への push で `staging`、`release` への push で `production` の設定を使う。本番への配備はステージングにアクセスしない。
+
+どちらの環境でも対象のコミットから `web` と `backend` をビルドし、自環境の ACR に登録する。レジストリとビルドしたイメージのダイジェストが一致しない場合は停止する。
 
 Felix の `infra/azure/scripts/release.sh` は [移行ジョブ](migration/main.tf) を更新し、その実行 ID の成功を待ってから [アプリ](apps/main.tf) を更新する。ジョブは `felix migrate`、マスター登録、実行用 DB ログインの権限設定を行う。`npm run seed` やデモデータの投入は行わない。Worker は請求書 PDF と下書き EML を Azure Files に保存する。メールは送信しない。
 
