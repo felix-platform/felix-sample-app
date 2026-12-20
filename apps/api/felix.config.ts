@@ -22,6 +22,10 @@ export default defineConfig({
       role: { via: "roleId", field: "roles.code" },
     },
   },
+  frontend: {
+    clientId: "VITE_FELIX_CLIENT_ID",
+    issuer: "VITE_FELIX_ISSUER",
+  },
   graphql: {
     schema: db.schemaName,
     dbRole: "app_user",

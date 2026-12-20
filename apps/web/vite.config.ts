@@ -21,4 +21,5 @@ const proxy = {
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { host: "127.0.0.1", strictPort: true, https, proxy },
+  preview: { port: 5173 }, // Use the same registered origin as the dev server.
 });

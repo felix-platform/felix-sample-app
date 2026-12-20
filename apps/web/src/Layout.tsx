@@ -1,14 +1,25 @@
+import { useState } from "react";
+import { auth } from "./shared/auth";
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useLocation } from "@tanstack/react-router";
 import { Owner } from "./shared/owner";
 import { Button, Link, Badge } from "./shared/ui";
 
 type User = { id: string; name: string; role: string };
-export function Layout() {
+const registrationMessage =
+  "CRM の利用登録が必要です。管理者に連絡してください。";
+
+export function Layout({ loginFailed }: { loginFailed: boolean }) {
+  const [failed, setFailed] = useState(loginFailed);
   const session = useQuery({
     queryKey: ["session"],
     queryFn: async (): Promise<User | null> => {
-      const res = await fetch("/auth/me", { cache: "no-store" });
+      const res = await auth.fetch("/auth/me");
+      if (res.status === 401) return null;
+      if (res.status === 403) {
+        await auth.logout();
+        throw Error(registrationMessage);
+      }
       if (!res.ok) throw Error("認証状態を取得できませんでした");
       return res.json();
     },
@@ -23,7 +34,9 @@ export function Layout() {
   if (session.isError)
     return (
       <main className="p-10">
-        認証状態を確認できませんでした。
+        {session.error.message === registrationMessage
+          ? registrationMessage
+          : "認証状態を確認できませんでした。"}
         <Button label="再試行" onClick={() => void session.refetch()} />
       </main>
     );
@@ -34,10 +47,15 @@ export function Layout() {
         <section className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <div className="text-sm font-semibold text-slate-500">Felix</div>
           <h1 className="mt-2 mb-7 text-2xl font-bold">顧客・請求書管理</h1>
+          {failed && (
+            <p role="alert" className="mb-4 text-sm text-red-700">
+              ログインできませんでした。もう一度お試しください。
+            </p>
+          )}
           <Button
             label="Felix Auth でログイン"
             variant="primary"
-            onClick={() => window.location.assign("/auth/login")}
+            onClick={() => void auth.login().catch(() => setFailed(true))}
           />
         </section>
       </main>
@@ -72,8 +90,8 @@ export function Layout() {
             <Button
               label="ログアウト"
               onClick={async () => {
-                const res = await fetch("/auth/logout", { method: "POST" });
-                if (res.ok) window.location.replace("/");
+                await auth.logout();
+                window.location.replace("/");
               }}
             />
           </div>
