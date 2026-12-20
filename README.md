@@ -12,22 +12,91 @@
 
 Worker は `IDP_ISSUER` を参照せず、`crm.users.id`、有効状態、紐づくロールで実行者を確認します。API のログインには引き続き `IDP_ISSUER` が必要です。
 
-図中の Worker の名前はアプリ名 `crm` から `crm-worker` に決まります。`npm run worker` で `apps/api/felix.config.ts` を通して別プロセスで起動します。DB 定義、権限、Workflow は `apps/api/src` にまとめています。
+図中の Worker の名前はアプリ名 `crm` から `crm-worker` に決まります。Compose の `worker` が `apps/api/felix.config.ts` を通して起動します。DB 定義、権限、Workflow は `apps/api/src` にまとめています。
 
 Hono は JWT を検証し、`users` と `roles` を照合します。PostGraphile の自動 CRUD と操作権限フィールド（`viewerCanXXX`）の対象は `customers` と `invoices` です。承認時は請求書の更新と `dbos` へのキュー登録を同じトランザクションで行い、コミット後に Worker がキューからジョブを取得します。
+
+## ローカルで試す
+
+[Docker Compose](compose.yaml) で Web、API、Worker、DB 移行ジョブ、PostgreSQL 17 を起動します。Docker Compose v2.24.4 以降と openssl を使います。Node.js と Nginx はイメージに含まれます。認証は別に用意した [Felix IdP](#felix-idp-の接続設定) に接続します。
+
+1. リポジトリ直下で設定を作成します。既存の `.env` がある場合はそのまま使い、未設定の `RUNTIME_DB_PASSWORD` に `openssl rand -hex 20` の出力を追加してください。
+
+```sh
+if [ ! -e .env ]; then
+  (
+    set -e
+    umask 077
+    pw=$(openssl rand -hex 20)
+    cat > .env <<EOF
+POSTGRES_PASSWORD=$pw
+DATABASE_URL=postgres://postgres:$pw@127.0.0.1:55432/crm_demo
+RUNTIME_DB_PASSWORD=$(openssl rand -hex 20)
+SESSION_SECRET=$(openssl rand -hex 32)
+APP_ORIGIN=http://127.0.0.1:5173
+IDP_ISSUER=http://127.0.0.1:9000
+IDP_CLIENT_ID=
+IDP_CLIENT_SECRET=
+EOF
+  )
+fi
+```
+
+2. [IdP の接続設定](#felix-idp-の接続設定) に従い `.env` にクライアント情報を記入します。既存の DB は先に[旧版からの移行](#旧版からの移行)を確認してください。
+3. 以下のコマンドで起動し、初回は管理者のメールアドレスを実際のログイン先に合わせて登録します。
+
+```sh
+docker compose up -d --build --wait
+docker compose ps -a
+docker compose run --rm migrate node node_modules/.bin/felix user create --email admin@example.com --role ADMIN
+```
+
+[画面を開く](http://127.0.0.1:5173/)。`migrate` が `Exited (0)` なら初期化は完了です。初期ロールと実行用の DB ログインを作り、API と Worker を開始します。デモデータが必要なときだけ `docker compose run --rm migrate npm run seed` を実行してください。
+
+| サービス | 役割 |
+| --- | --- |
+| `web` | [Dockerfile](Dockerfile) で Vite が生成した静的ファイルを [Nginx](apps/web/nginx.conf) が配信。画面の直リンクには `index.html` を返す |
+| `api` | Web とネットワークを共有し、`/auth` と `/graphql` のリクエストを `127.0.0.1:4080` で受け付ける |
+| `migrate` | PostgreSQL の起動後に [DB 移行と初期化](apps/api/src/db/deploy.ts) を実行。API・Worker も同じバックエンドイメージを使う |
+| `worker` | DBOS のキューとスケジュールを処理し、PDF と EML を `crm-output` に保存 |
+| `db` | PostgreSQL 17 のデータを `crm-data` に保存。ホストの開発ツールからは `127.0.0.1:55432` で接続 |
+
+Compose 内の DB 接続先は `db:5432` です。`POSTGRES_PASSWORD` は初回 DB 作成時の値を保ち、`RUNTIME_DB_PASSWORD` は英数字40文字の別の値を使います。API と Worker は `felix_runtime` で接続します。ログは `docker compose logs -f api worker`、帳票の取り出しは `mkdir -p apps/api/output && docker compose cp worker:/app/apps/api/output/. apps/api/output/` を使います。停止は `docker compose down` です。`-v` を付けると DB と帳票のボリュームも削除されます。
+
+### Vite で画面を開発する場合
+
+ホットリロードを使う場合は Node.js 22.20 以上を用意します。Compose 一式を停止してから `npm ci`、`docker compose up -d --wait db`、`npm run migrate`、必要に応じて `npm run seed` を実行します。ホスト側の `DATABASE_URL` を使い、別ターミナルで `npm start`、`npm run dev`、必要なら `npm run worker` を実行します。
+
+## クラウドへのデプロイ
+
+環境ごとに [Azure](infra/azure/README.md) または [AWS](infra/aws/README.md) を選びます。両方の構築は不要です。Web・API・Worker・移行ジョブはコンテナで動かし、PostgreSQL 17 は各クラウドのマネージド DB を使います。
+
+### AWS
+
+![Web と API は ECS on Fargate、DB は Amazon RDS for PostgreSQL](docs/aws-managed.png)
+
+[AWS の構築手順](infra/aws/README.md)に沿って環境別に基盤を用意し、[Deploy to AWS](.github/workflows/aws.yml) から公開します。Web と API は同じタスク、Worker は専用のサービスです。ECS の移行タスクが成功した後にサービスを更新します。
+
+### Azure
+
+![Azure 上で Nginx が React を配信し、API・Worker・DB 移行ジョブが Azure Database for PostgreSQL に接続する構成](docs/azure-managed.png)
+
+[staging と production の構築手順](infra/azure/README.md) を参照してください。Felix の共通 Terraform モジュールで環境別に基盤を用意します。Azure の DB は Azure Database for PostgreSQL Flexible Server（PostgreSQL 17）を使います。[手動実行用の GitHub Actions](.github/workflows/azure.yml) から Felix の共通ワークフローを呼び出して公開します。初期化ではロールだけを登録し、デモデータは投入しません。
 
 ## Felix IdP の接続設定
 
 1. IdP に CRM 専用のクライアントを登録し、コールバック URL を `<APP_ORIGIN>/auth/callback` に設定します。環境管理型の issuer は `https://<ホスト>/user_management/<環境のClient ID>` です。
-2. 下の初期化で作成したルートの `.env` に [設定例](.env.example) の `APP_ORIGIN`、`IDP_ISSUER`、`IDP_CLIENT_ID`、`IDP_CLIENT_SECRET` を設定します。後者2つはアプリの認証情報です。秘密値はブラウザに渡しません。ステージングでは HTTPS を使い、ローカル IdP でのみ開発用ループバック HTTP を使います。
-3. `openssl rand -hex 32` の出力を `.env` の `SESSION_SECRET` に設定します。環境別に生成し、同じ環境の全 API で共有してください。変更時は全員の再ログインが必要です。
+2. 上の初期化で作成したルートの `.env` に [設定例](.env.example) の `APP_ORIGIN`、`IDP_ISSUER`、`IDP_CLIENT_ID`、`IDP_CLIENT_SECRET` を設定します。後者2つはアプリの認証情報です。秘密値はブラウザに渡しません。ステージングでは HTTPS を使い、ローカル IdP でのみ開発用ループバック HTTP を使います。
+3. `SESSION_SECRET` が未設定なら `openssl rand -hex 32` の出力を設定します。環境別に生成し、同じ環境の全 API で共有してください。変更時は全員の再ログインが必要です。
 4. IdP で対象クライアントの利用者を確認します。社内限定なら対象組織と `members` を指定します。CRM への事前登録は独立して実行できます。
+
+ローカル IdP が `http://127.0.0.1:9000` で動く場合、[Compose 専用の転送設定](apps/web/nginx.idp.conf) で API からホストの `host.docker.internal:9000` に接続します。ホスト側では Docker からそのポートに接続できるようにします。この設定は Azure・AWS 用の Web イメージには含めません。
 
 ### ユーザーの事前登録
 
-CRM と IdP の登録順は自由です。`felix user create` には `crm.roles` に登録済みのロールを指定します。新規 DB では先に `npm run migrate`、`npm run seed` の順で実行してください。
+CRM と IdP の登録順は自由です。`felix user create` には `crm.roles` に登録済みのロールを指定します。Compose は起動時にロールを用意します。ホスト開発で新規 DB を作る場合は先に `npm run migrate`、`npm run seed` の順で実行してください。
 
-最初の管理者も次のコマンドで登録できます。DB への書き込み権限を持つ運用者がリポジトリ直下で実行してください。必要な接続設定は `DATABASE_URL` だけです。API と Worker は停止したままで構いません。
+ホストから最初の管理者を登録する場合は次のコマンドを使います。DB への書き込み権限を持つ運用者がリポジトリ直下で実行してください。必要な接続設定は `DATABASE_URL` だけです。API と Worker は停止したままで構いません。
 
 ```sh
 npx felix user create --email admin@example.com --role ADMIN
@@ -48,6 +117,14 @@ npx felix user create --email ito@example.com --name "伊藤" --role MEMBER
 
 IdP に `https://127.0.0.1:5173/auth/callback` を登録し、`APP_ORIGIN=https://127.0.0.1:5173` を設定します。Vite はルートの `.local-tls/cert.pem` と `.local-tls/key.pem` があれば HTTPS を使います。開発用に信頼された証明書を配置してください。自己署名証明書ではブラウザに警告が表示されます。秘密鍵と `.env` はコミットしないでください。
 
+Compose で HTTPS を使う場合も同じ2ファイルを配置します。`APP_ORIGIN=https://127.0.0.1:5173` にして、以下の設定で [HTTPS 用の上書き](compose.https.yaml) を読み込みます。秘密鍵を読める一般ユーザーで実行してください。
+
+```sh
+export COMPOSE_FILE=compose.yaml:compose.https.yaml
+export LOCAL_UID=$(id -u) LOCAL_GID=$(id -g)
+docker compose up -d --build --wait
+```
+
 ステージングでは TLS 証明書の検証が必要です。シェルで `NODE_TLS_REJECT_UNAUTHORIZED=0` が設定済みの場合は、`NODE_TLS_REJECT_UNAUTHORIZED=1 npm start` で起動します。
 
 ## ディレクトリ構成
@@ -64,7 +141,7 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 | [apps/api/src/db/migrations](apps/api/src/db/migrations) | Drizzle Kit が生成する移行 SQL と差分検出用の `meta/` |
 | [apps/api/src/db/seeds](apps/api/src/db/seeds) | ロールの初期化とデモデータの投入 |
 
-既存のチェックアウトを更新した場合も、最初に `npm ci` を実行してワークスペースをリンクしてください。旧版から更新する場合は、移行前に[既存DBの扱い](#初期化と既存dbの扱い)を確認してください。
+ホスト開発では、既存のチェックアウトを更新した場合も `npm ci` でワークスペースをリンクしてください。Compose ではイメージのビルド中に実行します。旧版から更新する場合は、移行前に[既存DBの扱い](#初期化と既存dbの扱い)を確認してください。
 
 ### Felix 本体で管理するコード
 
@@ -74,25 +151,6 @@ npm workspaces を使います。以下の手順はすべてリポジトリ直�
 | [packages/engine](https://github.com/felix-platform/felix/tree/v0.28.0/packages/engine) | Hono の起動、PostGraphile の初期化、RLS 用の設定、操作権限フィールド、スキーマ出力 |
 | [packages/sdk](https://github.com/felix-platform/felix/tree/v0.28.0/packages/sdk) | [felix.config.ts](apps/api/felix.config.ts) を読み、[CLI](https://github.com/felix-platform/felix/blob/v0.28.0/packages/sdk/cli.ts) から API・Worker 起動、DB 移行、型生成を実行。Resolver に Drizzle を提供 |
 | [packages/auth](https://github.com/felix-platform/felix/tree/v0.28.0/packages/auth) | Felix IdP 連携、JWT、Cookie、Hono の認証ミドルウェア |
-
-## ローカルで試す
-
-Node.js 22.20 以上、Docker Compose v2、openssl を使います。初回のみ以下を実行します。既存の `.env` は保持します。
-
-```sh
-if [ ! -e .env ]; then
-  pw=$(openssl rand -hex 20) || exit 1
-  printf 'POSTGRES_PASSWORD=%s\nDATABASE_URL=postgres://postgres:%s@127.0.0.1:55432/crm_demo\n' "$pw" "$pw" > .env
-fi
-npm ci
-docker compose up -d --wait
-npm run migrate
-npm run seed
-```
-
-[IdP の接続設定](#felix-idp-の接続設定)と[ユーザーの事前登録](#ユーザーの事前登録)を済ませ、`npm start` と `npm run dev` を別ターミナルで実行します。`APP_ORIGIN` の画面から登録済みのアカウントでログインします。別ユーザーの確認には別ブラウザプロファイルを使います。
-
-終了時は両方のターミナルで Ctrl+C を押し、`docker compose stop` を実行します。再開時は `docker compose up -d --wait` の後、別々のターミナルで `npm start` と `npm run dev` を実行します。
 
 ## Felix CLI
 
@@ -111,11 +169,11 @@ npm run seed
 
 ## 初期化と既存DBの扱い
 
-新規 DB は `npm run migrate` で [0000_init.sql](apps/api/src/db/migrations/0000_init.sql) を適用し、テーブル、RLS、アプリが使う DB ロール `app_user` とその権限を作成します。
+新規 DB は Compose の `migrate` サービス、またはホストの `npm run migrate` で [0000_init.sql](apps/api/src/db/migrations/0000_init.sql) を適用し、テーブル、RLS、アプリが使う DB ロール `app_user` とその権限を作成します。
 
 `npm run seed` で [masters.ts](apps/api/src/db/seeds/masters.ts) が `crm.roles` に `ADMIN` と `MEMBER` を登録します。既存のロールは変更しません。続いて同じトランザクションで [demo.ts](apps/api/src/db/seeds/demo.ts) を呼び出し、顧客が 0 件の場合だけデモデータを投入します。
 
-デモデータが不要な環境では、初期化処理で Drizzle の接続 `db` を使い、`await db.transaction(seedMasters)` だけを実行できます。すでに初期ロールが揃っている DB では再登録は不要です。
+Compose・Azure・AWS の移行処理が投入するのは初期ロールだけです。
 
 ### 旧版からの移行
 
@@ -256,7 +314,7 @@ mutation ApproveInvoice($input: ApproveInvoiceInput!) {
 
 ### 承認後のPDFとメール下書き
 
-別ターミナルで `npm run worker` を起動してから画面で承認します。承認と同じトランザクションで DBOS に処理を登録し、Worker が `apps/api/output/<請求書ID>/` に日本語の `invoice.pdf` と、それを添付した `draft.eml` を生成します。外部送信は行いません。生成物には顧客情報が含まれるため Git の対象外です。
+Compose では Worker も起動済みです。ホスト開発では別ターミナルで `npm run worker` を起動してから画面で承認します。承認と同じトランザクションで DBOS に処理を登録し、Worker が `apps/api/output/<請求書ID>/` に日本語の `invoice.pdf` と、それを添付した `draft.eml` を生成します。外部送信は行いません。生成物には顧客情報が含まれるため Git の対象外です。
 
 承認成功はキュー登録までを示します。登録失敗時は承認も取り消されますが、登録後のファイル生成に失敗しても承認は維持されます。直接 SQL で承認した場合は起動しません。
 
@@ -270,6 +328,6 @@ API と Web を起動し、[顧客一覧](http://127.0.0.1:5173/)を開きます
 
 ### 担当者別の日次集計をログで見る
 
-初期化後、別ターミナルで `npm run worker` を起動します。通常の画面操作には不要です。Worker は毎日日本時間9時に担当者別に全期間の請求書を集計してログに出します。メール送信は行いません。
+Compose では `docker compose logs -f worker` で確認します。ホスト開発では別ターミナルで `npm run worker` を起動します。通常の画面操作には不要です。Worker は毎日日本時間9時に担当者別に全期間の請求書を集計してログに出します。メール送信は行いません。
 
 DBOS の実行履歴は業務データと同じ `DATABASE_URL` の DB 内の `dbos` スキーマに保存されます。接続 URL にはユーザー名を含めてください。

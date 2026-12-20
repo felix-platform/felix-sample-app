@@ -7,3 +7,11 @@ apps/*/output/
 apps/web/schema.graphql
 
 .local-tls/
+
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfvars
+*.tfvars.json
+*.backend.hcl
+crash.log

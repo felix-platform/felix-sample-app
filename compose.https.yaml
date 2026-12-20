@@ -1,0 +1,8 @@
+services:
+  web:
+    user: "${LOCAL_UID:-101}:${LOCAL_GID:-101}"
+    ports: !override
+      - "127.0.0.1:5173:8443"
+    volumes:
+      - ./apps/web/nginx.https.conf:/etc/nginx/local/https.conf:ro
+      - ./.local-tls:/etc/nginx/tls:ro

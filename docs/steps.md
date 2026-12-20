@@ -8,6 +8,8 @@
 
 ### 作業を始める前に
 
+この手順では [Vite を使うホスト開発](../README.md#vite-で画面を開発する場合) の構成で PostgreSQL だけを Docker で動かす。全サービスの起動は [Docker Compose の手順](../README.md#ローカルで試す)を参照。
+
 開発用 DB で[デモ顧客の割り当て](development.md#デモ顧客の割り当て)に従い、`npx felix user create` で佐藤を `ADMIN`、伊藤を `MEMBER` として事前登録する。登録時の IdP 設定は不要。[Felix IdP の設定](../README.md#felix-idp-の接続設定)を済ませ、登録したメールを確認済みの各アカウントでログインする。
 
 - 新規DBは `npm run migrate` で[初期SQL](../apps/api/src/db/migrations/0000_init.sql)を適用し、`npm run seed` で初期ロールとデモデータを登録する。顧客が登録済みならデモ投入はスキップされる。
