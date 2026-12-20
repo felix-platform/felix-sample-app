@@ -40,7 +40,7 @@ variable "web_digest" {
 }
 
 module "apps" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/azure/modules/container-apps?ref=1d084698f7331438bab2e48d49151364a46da23b"
+  source = "git::https://github.com/felix-platform/felix.git//infra/azure/modules/container-apps?ref=ae982200db9ec849d648074f6ddfb7ef49da967a"
 
   deployment          = var.deployment
   felix_idp_client_id = var.felix_idp_client_id

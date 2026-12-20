@@ -35,6 +35,9 @@ services:
     build:
       context: .
       target: web
+      args:
+        VITE_FELIX_IDP_ISSUER: ${VITE_FELIX_IDP_ISSUER:-}
+        VITE_FELIX_IDP_CLIENT_ID: ${VITE_FELIX_IDP_CLIENT_ID:-}
     ports:
       - "127.0.0.1:5173:8080"
     extra_hosts:
@@ -61,9 +64,9 @@ services:
       DATABASE_URL: *runtime
       APP_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:5173}
       FELIX_IDP_CLIENT_ID: ${FELIX_IDP_CLIENT_ID:-}
-      FELIX_IDP_ISSUER: ${FELIX_IDP_ISSUER:-http://localhost:4318}
+      FELIX_IDP_ISSUER: ${FELIX_IDP_ISSUER:-}
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/auth/config').then(r => process.exit(r.ok ? 0 : 1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/auth/health').then(r => process.exit(r.ok ? 0 : 1))"]
       interval: 5s
       timeout: 4s
       retries: 24

@@ -63,13 +63,15 @@ terraform -chdir="$DIR" output -raw callback_url
 
 ## 2. Felix Auth に接続する
 
-ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/1d084698f7331438bab2e48d49151364a46da23b/infra/auth#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/ae982200db9ec849d648074f6ddfb7ef49da967a/infra/auth#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
 
 1. 対象環境の Felix Auth の「アプリケーションを作成」で「Felix SDK（公開クライアント）」を選ぶ。
 2. アプリケーション名（例 `crm`）と `terraform -chdir="$DIR" output -raw callback_url` で確認した URL を入力し、「作成」を押す。
 3. 発行された公開 ID を GitHub Environment（`staging`、`production`）の **Variables** に `FELIX_IDP_CLIENT_ID` として保存する。ステージングと本番で別々の ID を使う。
 
-配備ジョブは公開 ID の有無と形式を確認する。Felix Auth への登録や更新は行わない。API は `FELIX_IDP_ISSUER`、`FELIX_IDP_CLIENT_ID`、`APP_ORIGIN`、`DATABASE_URL` を受け取る。Web の [Nginx](../../apps/web/nginx.conf) が 8080 番で静的ファイルを配信し、同一オリジンの `/auth` と `/graphql` 配下を `127.0.0.1:4080` の API に転送する。ブラウザは `/auth/config` で公開 ID と発行元を取得する。準備完了の確認にも同じパスを使う。
+配備ジョブは公開 ID と発行元を確認し、Web のビルド引数 `VITE_FELIX_IDP_CLIENT_ID` と `VITE_FELIX_IDP_ISSUER` に渡す。GitHub に Web 専用の変数を追加する必要はない。値を変更したら再配備して Web を再ビルドする。Felix Auth への登録や更新は行わない。
+
+API は `FELIX_IDP_ISSUER`、`FELIX_IDP_CLIENT_ID`、`APP_ORIGIN`、`DATABASE_URL` を受け取る。Web の [Nginx](../../apps/web/nginx.conf) が 8080 番で静的ファイルを配信し、同一オリジンの `/auth` と `/graphql` 配下を `127.0.0.1:4080` の API に転送する。準備完了の確認に `/auth/health` を使う。
 
 ## 3. GitHub Environments を設定する
 
@@ -87,8 +89,8 @@ repo:felix-platform@370527869/felix-sample-app@1501442553:environment:production
 | 自環境のリソースグループ | Reader、Container Apps Contributor、Container Apps Jobs Contributor |
 | 自環境の API・Worker・移行ジョブ用 ID | Managed Identity Operator |
 | 自環境の `felix-release-<環境名>` コンテナ | Storage Blob Data Contributor |
-| staging の ACR | staging の ID に AcrPush |
-| [イメージの昇格](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-import-images) | production の ID に両 ACR の Container Registry Data Importer and Data Reader。コピー先のダイジェスト照合用に production ACR の AcrPull |
+| 各環境の ACR | 自環境の公開用 ID に [AcrPush](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-rbac-built-in-roles-overview)（本番も Web をビルドしてプッシュする） |
+| [イメージの昇格](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-import-images) | production の ID に両 ACR の Container Registry Data Importer and Data Reader |
 
 公開用 ID は DB 移行ジョブを開始・変更できるため、信頼できるブランチだけに限定する。基盤の state や Key Vault の秘密値を読み取る権限は付与しない。
 
@@ -116,12 +118,12 @@ terraform -chdir=infra/azure/staging output -json deployment | jq -er .registry_
 
 ## 4. 公開する
 
-![Terraform で環境を分離し、GitHub Actions で staging のイメージを本番に昇格する](../../docs/azure-deployment.png)
+![本番は staging のバックエンドをコピーし、Web を本番用にビルドする](../../docs/azure-deployment-felix-auth.png)
 
 `main` 反映後、Actions → [Deploy to Azure](../../.github/workflows/azure.yml) → Run workflow で対象を選択する。呼び出し元は Felix の共通ワークフローに `application: crm` と選択した `target` を渡す。承認と OIDC はこのリポジトリの環境設定を使う。
 
 - **staging** は Web とバックエンドをビルドし、staging の ACR に登録する。
-- **production** は同じ実行内で staging を先に公開する。staging 成功後に本番の承認を経て2イメージをダイジェスト指定で本番 ACR にコピーする。コピー元と一致しない場合は停止する。承認前に staging で手動の業務確認もできる。
+- **production** は同じ実行内で staging を先に公開する。staging 成功後に本番の承認を経てバックエンドをダイジェスト指定で本番 ACR にコピーする。Web は同じコミットから本番の公開 ID と発行元でビルドし、本番 ACR にプッシュする。各イメージのダイジェストを照合し、不一致なら停止する。承認前に staging で手動の業務確認もできる。
 
 Felix の `infra/azure/scripts/release.sh` は [移行ジョブ](migration/main.tf) を更新し、その実行 ID の成功を待ってから [アプリ](apps/main.tf) を更新する。ジョブは `felix migrate`、マスター登録、実行用 DB ログインの権限設定を行う。`npm run seed` やデモデータの投入は行わない。Worker は請求書 PDF と下書き EML を Azure Files に保存する。メールは送信しない。
 

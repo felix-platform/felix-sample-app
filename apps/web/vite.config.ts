@@ -19,13 +19,38 @@ const proxy = {
   "/graphql": api,
 };
 
-export default defineConfig(({ command }) => {
-  const plugins = [react(), tailwindcss()];
-  if (command === "build") return { plugins };
+const envDir = fileURLToPath(new URL("../../", import.meta.url));
+const envPrefix = ["VITE_FELIX_IDP_CLIENT_ID", "VITE_FELIX_IDP_ISSUER"];
+
+export default defineConfig(({ command, mode, isPreview }) => {
+  const config = { plugins: [react(), tailwindcss()], envDir, envPrefix };
+  const env = loadEnv(mode, envDir, [...envPrefix, "APP_ORIGIN"]);
+  if (!isPreview) {
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(env.VITE_FELIX_IDP_CLIENT_ID ?? "")) {
+      throw Error(
+        "Set VITE_FELIX_IDP_CLIENT_ID to the public ID issued by Felix Auth",
+      );
+    }
+    const issuer = env.VITE_FELIX_IDP_ISSUER;
+    const auth = issuer && URL.canParse(issuer) ? new URL(issuer) : null;
+    const local =
+      auth?.protocol === "http:" &&
+      ["127.0.0.1", "localhost"].includes(auth.hostname) &&
+      !!auth.port;
+    if (
+      !auth ||
+      issuer !== auth.origin ||
+      (auth.protocol !== "https:" && !local)
+    ) {
+      throw Error(
+        "Set VITE_FELIX_IDP_ISSUER to the Felix Auth origin without a trailing slash",
+      );
+    }
+  }
+  if (command === "build") return config;
 
   // Keep dev and preview on the exact loopback URL entered in Felix Auth.
-  const root = fileURLToPath(new URL("../../", import.meta.url));
-  const { APP_ORIGIN } = loadEnv("development", root, "APP_ORIGIN");
+  const { APP_ORIGIN } = env;
   const url = new URL(APP_ORIGIN ?? "http://127.0.0.1:5173");
   if (!["127.0.0.1", "localhost"].includes(url.hostname) || !url.port) {
     throw Error(
@@ -39,5 +64,5 @@ export default defineConfig(({ command }) => {
     https,
     proxy,
   };
-  return { plugins, server, preview: server };
+  return { ...config, server, preview: server };
 });

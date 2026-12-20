@@ -12,7 +12,7 @@
     "deploy:db": "felix migrate && node src/db/deploy.ts"
   },
   "dependencies": {
-    "@felix/sdk": "git+https://github.com/felix-platform/felix.git#1d084698f7331438bab2e48d49151364a46da23b",
+    "@felix/sdk": "git+https://github.com/felix-platform/felix.git#ae982200db9ec849d648074f6ddfb7ef49da967a",
     "@fontsource/noto-sans-jp": "^5.3.2",
     "drizzle-orm": "^0.45.4",
     "nodemailer": "^10.6.7",

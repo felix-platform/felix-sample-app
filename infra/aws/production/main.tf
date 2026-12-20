@@ -51,7 +51,7 @@ variable "felix_idp_issuer" {
 }
 
 module "aws" {
-  source           = "git::https://github.com/felix-platform/felix.git//infra/aws?ref=1d084698f7331438bab2e48d49151364a46da23b"
+  source           = "git::https://github.com/felix-platform/felix.git//infra/aws?ref=ae982200db9ec849d648074f6ddfb7ef49da967a"
   felix_idp_issuer = var.felix_idp_issuer
 
   name                    = "crm"

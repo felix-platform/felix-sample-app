@@ -18,6 +18,8 @@ COPY --from=manifests /app/ ./
 FROM dependencies AS web-build
 RUN --mount=type=cache,target=/root/.npm npm ci --workspace @crm/web --include=dev --no-audit --no-fund
 COPY apps/web/ apps/web/
+ARG VITE_FELIX_IDP_ISSUER
+ARG VITE_FELIX_IDP_CLIENT_ID
 RUN npm run build --workspace @crm/web
 
 FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS web

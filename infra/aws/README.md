@@ -1,6 +1,6 @@
 # AWS に公開する
 
-[Felix の AWS モジュール](https://github.com/felix-platform/felix/tree/1d084698f7331438bab2e48d49151364a46da23b/infra/aws) を使う。基盤は環境ごとに Terraform で作成する。その後は GitHub Actions の **Deploy to AWS** から必要なときにリリースする。push や PR からはデプロイしない。Azure の契約やリソースは不要。
+[Felix の AWS モジュール](https://github.com/felix-platform/felix/tree/ae982200db9ec849d648074f6ddfb7ef49da967a/infra/aws) を使う。基盤は環境ごとに Terraform で作成する。その後は GitHub Actions の **Deploy to AWS** から必要なときにリリースする。push や PR からはデプロイしない。Azure の契約やリソースは不要。
 
 ![ALB は Web を経由して API へ転送する。API・Worker・移行タスクが RDS に接続する](../../docs/aws-managed.png)
 
@@ -54,7 +54,7 @@ github = {
 }
 ```
 
-`github` を省略した場合、Terraform はデプロイ用ロールを作成しない。既存のロールを使う場合は [権限の例](https://github.com/felix-platform/felix/blob/1d084698f7331438bab2e48d49151364a46da23b/infra/aws/modules/github-actions/main.tf) を参照。公開ロールには基盤 state や Secrets Manager の値を読む権限を付けない。タスク定義を書き換えて実行できる強い権限があるため、承認対象のコードと Dockerfile を確認する。
+`github` を省略した場合、Terraform はデプロイ用ロールを作成しない。既存のロールを使う場合は [権限の例](https://github.com/felix-platform/felix/blob/ae982200db9ec849d648074f6ddfb7ef49da967a/infra/aws/modules/github-actions/main.tf) を参照。公開ロールには基盤 state や Secrets Manager の値を読む権限を付けない。タスク定義を書き換えて実行できる強い権限があるため、承認対象のコードと Dockerfile を確認する。
 
 ```bash
 ENV=staging
@@ -74,13 +74,15 @@ terraform -chdir="$DIR" output -raw callback_url
 
 ## 3. 認証と公開設定
 
-ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/1d084698f7331438bab2e48d49151364a46da23b/infra/auth#公開クライアントを手動で登録する)を使う。`felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/ae982200db9ec849d648074f6ddfb7ef49da967a/infra/auth#公開クライアントを手動で登録する)を使う。`felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
 
 1. 対象環境の Felix Auth の「アプリケーションを作成」で「Felix SDK（公開クライアント）」を選ぶ。
 2. アプリケーション名（例 `crm`）と `terraform -chdir="$DIR" output -raw callback_url` で確認した URL を入力し、「作成」を押す。
 3. 発行された公開 ID を GitHub Environment（`aws-staging`、`aws-production`）の **Variables** に `FELIX_IDP_CLIENT_ID` として保存する。ステージングと本番で別々の ID を使う。
 
-配備ジョブは公開 ID の有無と形式を確認する。Felix Auth への登録や更新は行わない。ブラウザは API の `/auth/config` で公開 ID と発行元を取得する。ALB のヘルスチェックもこのパスを使う。
+配備ジョブは公開 ID と発行元を確認し、Web のビルド引数 `VITE_FELIX_IDP_CLIENT_ID` と `VITE_FELIX_IDP_ISSUER` に渡す。GitHub に Web 専用の変数を追加する必要はない。値を変更したら再配備して Web を再ビルドする。Felix Auth への登録や更新は行わない。
+
+API には `FELIX_IDP_CLIENT_ID` と `FELIX_IDP_ISSUER` を設定する。ALB のヘルスチェックは `/auth/health` を使う。以前の基盤を利用する場合はターゲットグループのパスも更新する。
 
 次の変数を **対象の** GitHub Environment に登録する。`AWS_DEPLOYMENT` は接続先情報や ARN を含むが、秘密値を含まない。基盤に変更があれば再登録する。
 
@@ -95,14 +97,14 @@ terraform -chdir="$DIR" output -json deployment | jq -ce . |
   gh variable set AWS_DEPLOYMENT --repo "$REPO" --env "aws-$ENV"
 ```
 
-独自ロールの場合は `ROLE_ARN` にその ARN を指定する。staging と本番の AWS アカウントが異なる場合は、同じリージョンで、本番の `github.staging_account_id` と `aws-production` の変数 `STAGING_AWS_ACCOUNT_ID` を staging のアカウント ID にする。staging 側 ECR の `crm-staging/web` と `crm-staging/backend` のリポジトリポリシーで、本番の公開ロールに `ecr:BatchGetImage`、`ecr:GetDownloadUrlForLayer`、`ecr:BatchCheckLayerAvailability` を許可する。
+独自ロールの場合は `ROLE_ARN` にその ARN を指定する。staging と本番の AWS アカウントが異なる場合は、同じリージョンで、本番の `github.staging_account_id` と `aws-production` の変数 `STAGING_AWS_ACCOUNT_ID` を staging のアカウント ID にする。staging 側 ECR の `crm-staging/backend` のリポジトリポリシーで、本番の公開ロールに `ecr:BatchGetImage`、`ecr:GetDownloadUrlForLayer`、`ecr:BatchCheckLayerAvailability` を許可する。
 
 ## 4. アプリを公開する
 
-`main` の Actions → [Deploy to AWS](../../.github/workflows/aws.yml) → Run workflow を開く。`staging` を選ぶとステージングだけに公開する。`production` を選ぶと同じ実行内でステージングに公開し、本番の承認後に同じイメージを ECR にコピーする。
+`main` の Actions → [Deploy to AWS](../../.github/workflows/aws.yml) → Run workflow を開く。`staging` を選ぶとステージングだけに公開する。`production` を選ぶと同じ実行内でステージングに公開し、本番の承認後に staging のバックエンドをダイジェスト指定で本番 ECR にコピーする。Web は同じコミットから本番の公開 ID と発行元でビルドする。
 
 1. `AWS_DEPLOYMENT` と `FELIX_IDP_CLIENT_ID` を検査する。
-2. [Dockerfile](../../Dockerfile) の `web` と `aws-backend` をビルドする。`aws-backend` は通常の `backend` に [RDS 公開 CA バンドル](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)を追加する。ダウンロード時の SHA-256 が変わった場合は、AWS の公開元と内容を確認して Dockerfile のチェックサムを更新する。
+2. [Dockerfile](../../Dockerfile) の `web` を環境ごとに、`aws-backend` を staging でビルドする。`aws-backend` は通常の `backend` に [RDS 公開 CA バンドル](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)を追加する。ダウンロード時の SHA-256 が変わった場合は、AWS の公開元と内容を確認して Dockerfile のチェックサムを更新する。
 3. [DB 移行タスク](migration/main.tf)で `npm run deploy:db --workspace @crm/api` を実行する。マイグレーション、初期ロール、実行用 DB ログインを設定する。デモデータは投入しない。
 4. 移行成功後に [ECS サービス](apps/main.tf) を更新する。デプロイ時には ECR のダイジェスト、移行タスクの終了コード、サービスの稼働数とタスク定義 ARN を照合する。公開用 state は `release/crm/<環境名>/migration.tfstate` と `apps.tfstate` に分かれる。
 

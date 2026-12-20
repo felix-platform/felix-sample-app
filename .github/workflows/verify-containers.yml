@@ -10,5 +10,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: docker build --target web .
+      - name: Build web with a test public client
+        run: |
+          docker build --target web \
+            --build-arg VITE_FELIX_IDP_ISSUER=https://auth.example.invalid \
+            --build-arg VITE_FELIX_IDP_CLIENT_ID=ci-example-client .
       - run: docker build --target aws-backend .
