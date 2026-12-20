@@ -11,7 +11,7 @@
     "codegen": "felix codegen"
   },
   "dependencies": {
-    "@felix/sdk": "https://github.com/felix-platform/felix/releases/download/v0.28.0/felix-sdk-0.28.0.tgz",
+    "@felix/sdk": "git+https://github.com/felix-platform/felix.git#16ed3f76d862b06c3b95b2a49e4615322f38ce00",
     "@fontsource/noto-sans-jp": "^5.3.2",
     "drizzle-orm": "^0.45.4",
     "nodemailer": "^10.6.7",

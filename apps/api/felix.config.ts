@@ -12,7 +12,9 @@ export default defineConfig({
     dbCredentials: { url: process.env.DATABASE_URL! },
   },
   auth: {
-    provider: "oidc",
+    provider: "felix",
+    issuer: process.env.FELIX_IDP_ISSUER ?? "http://localhost:4318",
+    origin: process.env.APP_ORIGIN ?? "http://127.0.0.1:5173",
     userProfile: {
       table: "users",
       usernameField: "email",

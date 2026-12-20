@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "deploy:auth": "felix auth deploy",
     "generate": "npm run generate --workspace @crm/api",
     "migrate": "npm run migrate --workspace @crm/api",
     "start": "npm run start --workspace @crm/api",

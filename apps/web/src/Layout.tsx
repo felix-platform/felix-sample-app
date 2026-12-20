@@ -35,7 +35,7 @@ export function Layout() {
           <div className="text-sm font-semibold text-slate-500">Felix</div>
           <h1 className="mt-2 mb-7 text-2xl font-bold">顧客・請求書管理</h1>
           <Button
-            label="Felix IdP でログイン"
+            label="Felix Auth でログイン"
             variant="primary"
             onClick={() => window.location.assign("/auth/login")}
           />
