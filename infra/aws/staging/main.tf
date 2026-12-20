@@ -1,0 +1,72 @@
+terraform {
+  required_version = ">= 1.11"
+  backend "s3" {
+    encrypt      = true
+    use_lockfile = true
+    key          = "foundation/crm/staging/terraform.tfstate"
+  }
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "6.73.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "3.9.1"
+    }
+  }
+}
+
+variable "account_id" {
+  type = string
+}
+
+variable "hostname" {
+  type = string
+}
+
+variable "hosted_zone_id" {
+  type = string
+}
+
+variable "github" {
+  type = object({
+    repository         = string
+    release_bucket     = string
+    staging_account_id = optional(string)
+  })
+  default = null
+}
+
+provider "aws" {
+  region              = "ap-northeast-1"
+  allowed_account_ids = [var.account_id]
+}
+
+module "aws" {
+  source = "git::https://github.com/felix-platform/felix.git//infra/aws?ref=507d794e2173b7e3cf3e4af4a8fa7f3a96612bc8"
+
+  name           = "crm"
+  environment    = "staging"
+  vpc_cidr       = "10.50.0.0/16"
+  hostname       = var.hostname
+  hosted_zone_id = var.hosted_zone_id
+  github         = var.github
+}
+
+output "deployment" {
+  value = module.aws.deployment
+}
+
+output "callback_url" {
+  value = "${module.aws.deployment.origin}/auth/callback"
+}
+
+output "idp_secrets" {
+  value = module.aws.idp_secrets
+}
+
+output "deploy_role_arn" {
+  value = module.aws.deploy_role_arn
+}
