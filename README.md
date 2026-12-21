@@ -62,7 +62,7 @@ APP_ORIGIN=http://127.0.0.1:5173
 | 変更したファイル | 対象ブランチへの push 後 |
 | --- | --- |
 | `apps/`（移行 SQL を含む）、Dockerfile、ルートの npm 設定など | 新しいイメージで DB 移行を実行し、成功後に Web・API・Worker を CLI で更新します。Terraform は実行しません。 |
-| `infra/<cloud>/<環境>/`、`infra/<cloud>/modules/`、`infra/modules/` | 基盤の自動適用が有効なら、対象環境の Terraform 計画を確認して1回適用します。 |
+| `infra/<cloud>/<環境>/`、`infra/<cloud>/modules/`、`infra/modules/` | 対象環境の Terraform 計画を検証し、`terraform apply` を1回実行します。 |
 | ドキュメント、別環境、初期構築用の `infra/<cloud>/apps/`、配備設定だけ | アプリも基盤も更新しません。 |
 
 ![main から STG、release から本番へ同じ手順で配備](docs/branch-deploy.png)
@@ -70,7 +70,7 @@ APP_ORIGIN=http://127.0.0.1:5173
 1. [Azure](infra/azure/README.md) または [AWS](infra/aws/README.md) の手順に従って、環境ごとに基盤の `felix_idp_issuer` と GitHub Environment の `FELIX_IDP_CLIENT_ID` を設定します。配備ジョブが Web のビルド引数と API の環境変数に渡すので、GitHub に `VITE_*` を別途登録する必要はありません。
 2. 配備先のクラウドを、リポジトリの Settings → Secrets and variables → Actions → Variables で `DEPLOY_CLOUD` に一度だけ設定します。値は `azure` または `aws` です。未設定ならどちらにも配備しません。
 
-基盤の自動適用は初期状態で無効です。[基盤用の GitHub Environment](https://github.com/felix-platform/felix/tree/d82b76527b197cb46f01315f587f133440ecd553/infra#基盤を配備する) に環境別の OIDC 権限・state 保存先・`TF_INFRA_VARS_JSON` を設定し、対象ブランチと承認者を指定してから、リポジトリ変数 `AUTO_APPLY_INFRA` を `true` にします。アプリの配備用 ID に Terraform state へのアクセス権は不要です。
+基盤の初回配備前に、[基盤用の GitHub Environment](https://github.com/felix-platform/felix/tree/d82b76527b197cb46f01315f587f133440ecd553/infra#基盤を配備する) に環境別の OIDC 権限・state 保存先・`TF_INFRA_VARS_JSON` を設定し、対象ブランチと承認者を指定します。アプリの配備用 ID に Terraform state へのアクセス権は不要です。
 
 配備ジョブは公開 ID の有無と形式を確認します。発行元・ID・戻り先の組み合わせは、配備後にログインして確認します。公開 ID や発行元を変更した場合は Web を再ビルドし、API と一緒に配備してください。ローカルでは `npm run dev` を再起動します。
 
