@@ -32,8 +32,7 @@ variable "hosted_zone_id" {
 
 variable "github" {
   type = object({
-    repository     = string
-    release_bucket = string
+    repository = string
   })
   default = null
 }
@@ -50,7 +49,7 @@ variable "felix_idp_issuer" {
 }
 
 module "aws" {
-  source           = "git::https://github.com/felix-platform/felix.git//infra/aws?ref=b1432932ca2f26508713fb58df4aaef7e822ac26"
+  source           = "git::https://github.com/felix-platform/felix.git//infra/aws/app/foundation?ref=d82b76527b197cb46f01315f587f133440ecd553"
   felix_idp_issuer = var.felix_idp_issuer
 
   name           = "crm"
