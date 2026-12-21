@@ -31,8 +31,7 @@ jobs:
 
   infra:
     needs: scope
-    # Enable only after the dedicated infrastructure environment and OIDC identity exist.
-    if: github.event_name == 'push' && needs.scope.outputs.flow == 'infra' && vars.AUTO_APPLY_INFRA == 'true'
+    if: github.event_name == 'push' && needs.scope.outputs.flow == 'infra'
     permissions:
       contents: read
       id-token: write
