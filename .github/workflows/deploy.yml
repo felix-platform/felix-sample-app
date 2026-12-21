@@ -1,27 +1,43 @@
 name: Deploy
 on:
+  pull_request:
+    branches: [main, release]
   push:
     branches: [main, release]
 
 permissions: {}
 
 jobs:
-  aws:
-    if: vars.DEPLOY_CLOUD == 'aws'
+  scope:
+    if: vars.DEPLOY_CLOUD == 'aws' || vars.DEPLOY_CLOUD == 'azure'
     permissions:
       contents: read
-      id-token: write
-    uses: felix-platform/felix/.github/workflows/aws.yml@b1432932ca2f26508713fb58df4aaef7e822ac26
+    uses: felix-platform/felix/.github/workflows/release-scope.yml@d82b76527b197cb46f01315f587f133440ecd553
     with:
-      application: crm
-      target: ${{ github.ref == 'refs/heads/release' && 'production' || 'staging' }}
+      cloud: ${{ vars.DEPLOY_CLOUD }}
+      target: ${{ (github.base_ref || github.ref_name) == 'release' && 'production' || 'staging' }}
 
-  azure:
-    if: vars.DEPLOY_CLOUD == 'azure'
+  app:
+    needs: scope
+    if: github.event_name == 'push' && needs.scope.outputs.flow == 'app'
     permissions:
       contents: read
       id-token: write
-    uses: felix-platform/felix/.github/workflows/azure.yml@b1432932ca2f26508713fb58df4aaef7e822ac26
+    uses: felix-platform/felix/.github/workflows/app.yml@d82b76527b197cb46f01315f587f133440ecd553
     with:
+      cloud: ${{ vars.DEPLOY_CLOUD }}
       application: crm
-      target: ${{ github.ref == 'refs/heads/release' && 'production' || 'staging' }}
+      target: ${{ github.ref_name == 'release' && 'production' || 'staging' }}
+
+  infra:
+    needs: scope
+    # Enable only after the dedicated infrastructure environment and OIDC identity exist.
+    if: github.event_name == 'push' && needs.scope.outputs.flow == 'infra' && vars.AUTO_APPLY_INFRA == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: felix-platform/felix/.github/workflows/infra.yml@d82b76527b197cb46f01315f587f133440ecd553
+    with:
+      cloud: ${{ vars.DEPLOY_CLOUD }}
+      application: crm
+      target: ${{ github.ref_name == 'release' && 'production' || 'staging' }}

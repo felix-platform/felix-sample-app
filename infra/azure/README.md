@@ -1,6 +1,6 @@
 # Azure に公開する
 
-最初に基盤を Terraform で作る。設定後は `main` への push でステージング、`release` への push で本番だけを更新する。以下はリポジトリ直下から Bash で実行する。
+最初に基盤を Terraform で作る。[変更内容](../../README.md#github-actions-で配備する) に応じて、`main` からステージング、`release` から本番を更新する。以下はリポジトリ直下から Bash で実行する。
 
 ![Web と API は同じ Container App に配置し、API・Worker・移行ジョブからマネージド DB に接続する](../../docs/azure-managed.png)
 
@@ -16,17 +16,16 @@
 | Web と API の最小レプリカ数 | 0 | 1 |
 | DBOS Worker | 1 | 1 |
 
-DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環境別に作る。サブスクリプションは別々にできる。イメージ昇格は同じ Microsoft Entra テナント内を想定している。
+DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環境別に作る。サブスクリプションは別々にできる。イメージは配備先ごとにビルドする。
 
 ## アプリ側と Felix 側の分担
 
-このリポジトリで環境ごとの設定、CRM 固有の DB 移行コマンド、[Dockerfile](../../Dockerfile) と[deploy.yml](../../.github/workflows/deploy.yml) を管理する。[Felix](https://github.com/felix-platform/felix) で共通の Terraform モジュールと公開ワークフローを管理する。更新時は下記4つの `main.tf` の `ref` と `deploy.yml` の Azure ジョブの `uses` を同じコミットに揃える。
+このリポジトリで環境ごとの設定、CRM 固有の DB 移行コマンド、[Dockerfile](../../Dockerfile) と[deploy.yml](../../.github/workflows/deploy.yml) を管理する。[Felix](https://github.com/felix-platform/felix) で共通の Terraform モジュールと公開ワークフローを管理する。更新時は下記3つの `main.tf` の `ref` と `deploy.yml` の各 `uses` を同じコミットに揃える。
 
-| 適用順 | このリポジトリの設定 | Felix のモジュール |
+| 用途 | このリポジトリの設定 | Felix のモジュール |
 | --- | --- | --- |
-| 1. 基盤 | [staging](staging/main.tf) または [production](production/main.tf) | `infra/azure` |
-| 2. DB 移行ジョブ | [migration](migration/main.tf) | `infra/azure/modules/container-app-job` |
-| 3. 移行成功後のアプリ更新 | [apps](apps/main.tf) | `infra/azure/modules/container-apps` |
+| 基盤 | [staging](staging/main.tf) または [production](production/main.tf) | `infra/azure/app/foundation` |
+| 移行ジョブとサービスの初期構築 | [apps](apps/main.tf) | `infra/azure/app` |
 
 両環境のリージョンと staging の PostgreSQL は Felix の既定値を使う。production の PostgreSQL は `GP_Standard_D2s_v3` を指定する。請求書の PDF 生成と定期集計に Worker を使うため、両環境で `worker_enabled` は既定の `true` のままにする。
 
@@ -34,7 +33,7 @@ DB、ACR、Key Vault、Azure Files、マネージド ID、ログ、state を環�
 
 例として、本番だけで使う Blob Storage は [production](production) に `storage.tf` を追加し、基盤のリソースグループ名とリージョンを `module.azure.deployment.group` と `module.azure.deployment.location` から取得する。両環境で使う場合はこのリポジトリの `infra/azure/modules/` に切り出して各環境から呼ぶ。API から使う場合は接続先の設定とマネージド ID の権限も用意する。
 
-基盤の変更は次の手順で対象環境に適用する。共通の公開ワークフローが Terraform を実行するのは `migration` と `apps` だけ。基盤の `deployment` 出力が変わったら、手順3の `AZURE_DEPLOYMENT` も更新する。
+基盤の自動適用は `infra-azure-staging` または `infra-azure-production` を使い、`TF_INFRA_VARS_JSON` に `felix_idp_issuer` を指定する。基盤の `deployment` 出力が変わったら、手順3の `AZURE_DEPLOYMENT` も更新する。
 
 ## 1. 環境別に基盤を作る
 
@@ -42,19 +41,19 @@ Terraform 1.11 以上、Azure CLI、GitHub CLI、jq が必要。例では Japan 
 
 環境ごとに次を実施する。
 
-1. [Azure Blob のバックエンド](https://developer.hashicorp.com/terraform/language/backend/azurerm) 用に専用のストレージアカウントを準備する。非公開コンテナ `felix-infra-<環境名>` と `felix-release-<環境名>` を作り、バージョン管理と削除保護を設定する。基盤用の state には DB パスワードも含まれる。基盤作成者だけに基盤コンテナの Storage Blob Data Contributor を付与する。
+1. [Azure Blob のバックエンド](https://developer.hashicorp.com/terraform/language/backend/azurerm) 用に専用のストレージアカウントを準備する。非公開コンテナ `felix-infra-<環境名>` と `felix-release-<環境名>` を作り、バージョン管理と削除保護を設定する。基盤用の state には DB パスワードも含まれる。基盤管理者と基盤用 ID だけに基盤コンテナの Storage Blob Data Contributor を付与する。
 2. 同じ基盤作成者で `az login` する。対象サブスクリプションでリソースグループ・各リソースとロール割り当てを作成できる権限が必要。Microsoft.App、Microsoft.OperationalInsights、Microsoft.DBforPostgreSQL、Microsoft.ContainerRegistry、Microsoft.Network、Microsoft.Storage、Microsoft.KeyVault、Microsoft.ManagedIdentity が登録済みか確認する。
-3. `ENV`、`ARM_SUBSCRIPTION_ID`、`TF_STATE_STORAGE` をその環境の値にして実行する。本番は `ENV=production` に変更し、本番用の保存先を指定する。
+3. `ENV`、`ARM_SUBSCRIPTION_ID`、`TF_INFRA_STORAGE` をその環境の値にして実行する。本番は `ENV=production` に変更し、本番用の保存先を指定する。
 
 ```bash
 ENV=staging
 export ARM_SUBSCRIPTION_ID='<subscription-id>'
 export TF_VAR_felix_idp_issuer='https://auth-staging.example.com'
-TF_STATE_STORAGE='<state-storage-account>'
+TF_INFRA_STORAGE='<state-storage-account>'
 az account set --subscription "$ARM_SUBSCRIPTION_ID"
 az account show --query '[name,id,tenantId]' -o table
 DIR="infra/azure/$ENV"
-terraform -chdir="$DIR" init -backend-config="storage_account_name=$TF_STATE_STORAGE"
+terraform -chdir="$DIR" init -backend-config="storage_account_name=$TF_INFRA_STORAGE"
 terraform -chdir="$DIR" apply
 terraform -chdir="$DIR" output -raw callback_url
 ```
@@ -63,7 +62,7 @@ terraform -chdir="$DIR" output -raw callback_url
 
 ## 2. Felix Auth に接続する
 
-ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/v0.29.0/infra/auth#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
+ステージングと本番で異なる [Felix Auth の発行元](https://github.com/felix-platform/felix/tree/d82b76527b197cb46f01315f587f133440ecd553/infra#公開クライアントを手動で登録する)を使う。`TF_VAR_felix_idp_issuer` は同じ環境の認証サーバーの HTTPS オリジンを指定する。末尾に `/` は付けない。対象環境の管理者が次の手順でアプリを登録する。
 
 1. 対象環境の Felix Auth の「アプリケーションを作成」で「Felix SDK（公開クライアント）」を選ぶ。
 2. アプリケーション名（例 `crm`）と `terraform -chdir="$DIR" output -raw callback_url` で確認した URL を入力し、「作成」を押す。
@@ -88,10 +87,9 @@ repo:felix-platform@370527869/felix-sample-app@1501442553:environment:production
 | --- | --- |
 | 自環境のリソースグループ | Reader、Container Apps Contributor、Container Apps Jobs Contributor |
 | 自環境の API・Worker・移行ジョブ用 ID | Managed Identity Operator |
-| 自環境の `felix-release-<環境名>` コンテナ | Storage Blob Data Contributor |
 | 自環境の ACR | [AcrPush](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-rbac-built-in-roles-overview) |
 
-公開用 ID は DB 移行ジョブを開始・変更できるため、信頼できるブランチだけに限定する。基盤の state や Key Vault の秘密値を読み取る権限は付与しない。
+公開用 ID は DB 移行ジョブを開始・変更できるため、信頼できるブランチだけに限定する。Terraform state や Key Vault の秘密値を読み取る権限は付与しない。
 
 次の値は各 GitHub Environment の **Variables** に保存する。シークレットの値は含めない。`AZURE_DEPLOYMENT` は環境名や URL、Azure のリソース ID を含む。
 
@@ -103,10 +101,15 @@ CLIENT_ID='<Azure へのデプロイ用 ID の client ID>'
 gh variable set AZURE_CLIENT_ID --repo "$REPO" --env "$ENV" --body "$CLIENT_ID"
 gh variable set AZURE_TENANT_ID --repo "$REPO" --env "$ENV" --body "$(az account show --query tenantId -o tsv)"
 gh variable set AZURE_SUBSCRIPTION_ID --repo "$REPO" --env "$ENV" --body "$ARM_SUBSCRIPTION_ID"
-gh variable set TF_STATE_STORAGE --repo "$REPO" --env "$ENV" --body "$TF_STATE_STORAGE"
 terraform -chdir="$DIR" output -json deployment | jq -ce . |
   gh variable set AZURE_DEPLOYMENT --repo "$REPO" --env "$ENV"
 ```
+
+### 初期構築と既存環境の引き継ぎ
+
+[実行環境](apps/main.tf) は管理者が環境別の state で管理する。新規環境では初回イメージを登録し、基盤の `deployment` 出力、`backend_digest`、`web_digest`、`felix_idp_client_id` を渡す。空の DB でだけ `provision_services = false` を使い、[初回の DB 移行](https://github.com/felix-platform/felix/tree/d82b76527b197cb46f01315f587f133440ecd553/infra/azure#初回の-db-移行) が成功してから同じイメージで `true` にする。既存の環境で `false` に戻すとサービスの削除が計画される。
+
+既存環境のアプリ配備に state の移動は不要。旧 `migration.tfstate` がある場合、[移行リソースの引き継ぎ](https://github.com/felix-platform/felix/tree/d82b76527b197cb46f01315f587f133440ecd553/infra#既存の移行タスクやジョブを引き継ぐ) を終えるまで `apps/` に Terraform を適用しない。
 
 ## 4. 公開する
 
@@ -116,15 +119,15 @@ terraform -chdir="$DIR" output -json deployment | jq -ce . |
 gh variable set DEPLOY_CLOUD --repo "$REPO" --body azure
 ```
 
-[Deploy](../../.github/workflows/deploy.yml) の Azure ジョブは `main` への push で `staging`、`release` への push で `production` の設定を使う。本番への配備はステージングにアクセスしない。
+[Deploy](../../.github/workflows/deploy.yml) は `main` への push で `staging`、`release` への push で `production` の設定を使う。本番への配備はステージングにアクセスしない。
 
 どちらの環境でも対象のコミットから `web` と `backend` をビルドし、自環境の ACR に登録する。レジストリとビルドしたイメージのダイジェストが一致しない場合は停止する。
 
-Felix の `infra/azure/scripts/release.sh` は [移行ジョブ](migration/main.tf) を更新し、その実行 ID の成功を待ってから [アプリ](apps/main.tf) を更新する。ジョブは `felix migrate`、マスター登録、実行用 DB ログインの権限設定を行う。`npm run seed` やデモデータの投入は行わない。Worker は請求書 PDF と下書き EML を Azure Files に保存する。メールは送信しない。
+Azure CLI で既存の移行ジョブを起動し、今回の実行だけバックエンドイメージを差し替える。対象の実行 ID が成功したら、Web と API を同じリビジョンで更新し、Worker も更新する。ジョブは `felix migrate`、マスター登録、実行用 DB ログインの権限設定を行う。`npm run seed` やデモデータの投入は行わない。Worker は請求書 PDF と下書き EML を Azure Files に保存する。メールは送信しない。
 
 公開後は Web・API・Worker の最新リビジョンとイメージ、Worker の稼働レプリカを確認する。
 
-移行が失敗した場合はアプリ更新に進まない。DB とアプリ全体の自動ロールバックは行わないため、旧版と互換性のある DB 変更を先行させ、列の削除などを後続リリースに分ける。Terraform のリソース削除や置換が必要な変更は通常の公開処理で停止する。
+移行が失敗した場合はアプリ更新に進まない。DB とアプリ全体の自動ロールバックは行わないため、旧版と互換性のある DB 変更を先行させ、列の削除などを後続リリースに分ける。配備時に Terraform は実行しない。
 
 ## 5. 最初の管理者を事前登録する
 

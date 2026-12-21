@@ -40,13 +40,22 @@ variable "web_digest" {
   type = string
 }
 
+variable "provision_services" {
+  description = "Set false only for the first migration in an empty environment."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 module "apps" {
-  source = "git::https://github.com/felix-platform/felix.git//infra/aws/modules/ecs-services?ref=b1432932ca2f26508713fb58df4aaef7e822ac26"
+  source = "git::https://github.com/felix-platform/felix.git//infra/aws/app?ref=d82b76527b197cb46f01315f587f133440ecd553"
 
   deployment          = var.deployment
   felix_idp_client_id = var.felix_idp_client_id
   backend_digest      = var.backend_digest
   web_digest          = var.web_digest
+  command             = ["npm", "run", "deploy:db", "--workspace", "@crm/api"]
+  provision_services  = var.provision_services
 }
 
 output "services" {
@@ -55,4 +64,8 @@ output "services" {
 
 output "origin" {
   value = module.apps.origin
+}
+
+output "task_templates" {
+  value = module.apps.task_templates
 }
